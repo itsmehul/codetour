@@ -9,9 +9,14 @@ export const FS_SCHEME = EXTENSION_NAME;
 export const FS_SCHEME_CONTENT = `${FS_SCHEME}-content`;
 export const CONTENT_URI = Uri.parse(`${FS_SCHEME_CONTENT}://current/CodeTour`);
 
-export const ICON_URL =
-  "https://cdn.jsdelivr.net/gh/vsls-contrib/code-tour/images/icon.png";
-export const SMALL_ICON_URL =
-  "https://cdn.jsdelivr.net/gh/vsls-contrib/code-tour/images/icon-small.png";
+let extensionUri: Uri;
+
+export function initializeIcons(uri: Uri) {
+  extensionUri = uri;
+}
+
+export function extensionIcon(name: string): Uri {
+  return Uri.joinPath(extensionUri, "images", name);
+}
 
 export const VSCODE_DIRECTORY = ".vscode";

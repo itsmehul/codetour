@@ -24,7 +24,7 @@ import {
   window,
   workspace
 } from "vscode";
-import { EXTENSION_NAME, SMALL_ICON_URL } from "../constants";
+import { EXTENSION_NAME, extensionIcon, initializeIcons } from "../constants";
 import { CodeTour, store } from "../store";
 import { initializeStorage } from "../store/storage";
 import {
@@ -126,7 +126,7 @@ export class CodeTourComment implements Comment {
   public contextValue: string = "";
   public author: CommentAuthorInformation = {
     name: CONTROLLER_LABEL,
-    iconPath: Uri.parse(SMALL_ICON_URL)
+    iconPath: extensionIcon("icon-small.png")
   };
   public body: MarkdownString;
 
@@ -452,6 +452,7 @@ async function showDocument(uri: Uri, range: Range, selection?: Selection) {
 }
 
 export function registerPlayerModule(context: ExtensionContext) {
+  initializeIcons(context.extensionUri);
   initializeWebviewPlayer(context);
   registerPlayerCommands();
   commands.registerCommand(`${EXTENSION_NAME}.focusStep`, () => {
