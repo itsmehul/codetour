@@ -1,0 +1,29 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "A Simple Walkthrough",
+  "description": "A short tour of how this extension starts and finds tour files.",
+  "steps": [
+    {
+      "title": "Welcome",
+      "description": "### Welcome\n\nThis is a short tour of Code Tour 2. Each step opens a file and explains one piece of how the extension starts.\n\nUse the next and previous controls on the comment to move through the steps."
+    },
+    {
+      "file": "package.json",
+      "line": 3,
+      "title": "Extension name",
+      "description": "### Extension name\n\n`displayName` is what shows up in the Extensions view. The `name` field above it is the id used when the extension is packaged."
+    },
+    {
+      "file": "src/extension.ts",
+      "line": 77,
+      "title": "Startup",
+      "description": "### Startup\n\n`activate` runs when the editor loads the extension. It registers the player, the recorder, and Live Share, then looks for tours in the open workspace."
+    },
+    {
+      "file": "src/store/provider.ts",
+      "line": 43,
+      "title": "Finding tours",
+      "description": "### Finding tours\n\n`discoverTours` scans each workspace folder for `.tour` files, including this one in `.tours/`. Those files are what the Code Tour 2 view lists."
+    }
+  ]
+}
