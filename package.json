@@ -422,22 +422,22 @@
       "view/title": [
         {
           "command": "codetour.hideMarkers",
-          "when": "view == codetour.tours && codetour:showingMarkers",
+          "when": "view =~ /^codetour\\.(tours|step)$/ && codetour:showingMarkers",
           "group": "navigation@1"
         },
         {
           "command": "codetour.showMarkers",
-          "when": "view == codetour.tours && !codetour:showingMarkers",
+          "when": "view =~ /^codetour\\.(tours|step)$/ && !codetour:showingMarkers",
           "group": "navigation@1"
         },
         {
           "command": "codetour.openTourFile",
-          "when": "view == codetour.tours",
+          "when": "view =~ /^codetour\\.(tours|step)$/",
           "group": "navigation@2"
         },
         {
           "command": "codetour.recordTour",
-          "when": "view == codetour.tours",
+          "when": "view =~ /^codetour\\.(tours|step)$/",
           "group": "navigation@3"
         }
       ],
@@ -587,12 +587,27 @@
         }
       ]
     },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codetour",
+          "title": "Code Tour 2",
+          "icon": "images/activity.svg"
+        }
+      ]
+    },
     "views": {
-      "explorer": [
+      "codetour": [
+        {
+          "id": "codetour.step",
+          "name": "Tours",
+          "type": "webview",
+          "when": "(workspaceFolderCount != 0 || codetour:inTour) && !codetour:recording"
+        },
         {
           "id": "codetour.tours",
-          "name": "Code Tour 2",
-          "when": "workspaceFolderCount != 0 || codetour:inTour"
+          "name": "Tours",
+          "when": "codetour:recording"
         }
       ]
     },

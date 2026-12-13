@@ -46,6 +46,7 @@ import {
   disposeWebviewPlayer,
   focusWebviewPlayer,
   initializeWebviewPlayer,
+  noteFileOpenedByTour,
   renderWebviewStep,
   StepNavigationInfo
 } from "./webview";
@@ -430,10 +431,14 @@ async function renderCurrentStep() {
 }
 
 async function showDocument(uri: Uri, range: Range, selection?: Selection) {
-  const document =
-    window.visibleTextEditors.find(
-      editor => editor.document.uri.toString() === uri.toString()
-    ) || (await window.showTextDocument(uri, { preserveFocus: true }));
+  const visible = window.visibleTextEditors.find(
+    editor => editor.document.uri.toString() === uri.toString()
+  );
+  const document = visible || (await window.showTextDocument(uri, { preserveFocus: true }));
+
+  if (!visible) {
+    noteFileOpenedByTour(document.document.uri);
+  }
 
   // TODO: Figure out how to force focus when navigating
   // to documents which are already open.
@@ -471,6 +476,7 @@ export function registerPlayerModule(context: ExtensionContext) {
       store.activeTour
         ? [
             store.activeTour.step,
+            store.progress.map(([id, steps]) => [id, steps.length]),
             store.activeTour.tour.title,
             store.activeTour.tour.steps.map(step => [
               step.title,

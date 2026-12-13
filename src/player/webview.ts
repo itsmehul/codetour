@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import { reaction } from "mobx";
 import {
   commands,
   Event,
@@ -9,15 +10,16 @@ import {
   TextEditor,
   TextEditorRevealType,
   Uri,
-  ViewColumn,
   Webview,
   WebviewOptions,
-  WebviewPanel,
+  WebviewView,
+  WebviewViewProvider,
   window,
   workspace
 } from "vscode";
 import { EXTENSION_NAME } from "../constants";
 import { CodeTour, CodeTourStep, store } from "../store";
+import { progress } from "../store/storage";
 import { getStepLabel, getTourTitle } from "../utils";
 
 export interface StepNavigationInfo {
@@ -30,14 +32,23 @@ export interface StepNavigationInfo {
   nextTourTitle?: string;
 }
 
-interface TourNoteState {
-  tourTitle: string;
-  stepIndex: number;
-  totalSteps: number;
-  stepTitle?: string;
+interface TourStepNote {
+  index: number;
+  title: string;
   descriptionHtml: string;
-  navigation: StepNavigationInfo;
-  canEdit: boolean;
+  active: boolean;
+}
+
+interface TourSection {
+  title: string;
+  stepCount: number;
+  active: boolean;
+  complete: boolean;
+  steps: TourStepNote[];
+}
+
+interface TourNoteState {
+  tours: TourSection[];
 }
 
 interface WebviewEditorInset {
@@ -46,28 +57,144 @@ interface WebviewEditorInset {
   dispose(): void;
 }
 
-let panel: WebviewPanel | null = null;
+interface TourTab {
+  input?: { uri?: Uri; modified?: Uri; original?: Uri };
+}
+
+interface TabGroups {
+  all: ReadonlyArray<{ tabs: readonly TourTab[] }>;
+  close(tab: TourTab): Thenable<boolean>;
+}
+
+const STEP_VIEW_ID = "codetour.step";
+const openedByTour: Uri[] = [];
+
+export function noteFileOpenedByTour(uri: Uri) {
+  if (!openedByTour.some(item => sameFile(item, uri))) {
+    openedByTour.push(uri);
+  }
+}
+
+async function closeFilesOpenedByTour() {
+  const uris = openedByTour.splice(0);
+  try {
+    for (const uri of uris) {
+      const tab = findTab(uri);
+      if (tab) {
+        await editorTabs().close(tab);
+        continue;
+      }
+      await window.showTextDocument(uri, { preview: false, preserveFocus: false });
+      await commands.executeCommand("workbench.action.closeActiveEditor");
+    }
+  } finally {
+    if (store.activeTour) {
+      await commands.executeCommand(`${EXTENSION_NAME}.endTour`);
+    }
+  }
+}
+
+function editorTabs(): TabGroups {
+  return (window as unknown as { tabGroups: TabGroups }).tabGroups;
+}
+
+function findTab(uri: Uri): TourTab | undefined {
+  for (const group of editorTabs().all) {
+    for (const tab of group.tabs) {
+      if (tabFileUris(tab).some(item => sameFile(item, uri))) {
+        return tab;
+      }
+    }
+  }
+  return undefined;
+}
+
+function tabFileUris(tab: TourTab): Uri[] {
+  const input = tab.input;
+  if (!input) {
+    return [];
+  }
+  return [input.uri, input.modified, input.original].filter(
+    (item): item is Uri => Boolean(item?.scheme)
+  );
+}
+
+function sameFile(left: Uri, right: Uri): boolean {
+  if (left.toString() === right.toString()) {
+    return true;
+  }
+  return left.scheme === right.scheme && left.fsPath === right.fsPath && left.fsPath.length > 0;
+}
+
+let stepView: WebviewView | null = null;
+let renderRequest: {
+  tour: CodeTour;
+  stepIndex: number;
+  step: CodeTourStep;
+  navigation: StepNavigationInfo;
+} | null = null;
 let inset: WebviewEditorInset | null = null;
 let insetHeight = 0;
 let insetAnchor: { editor: TextEditor; line: number; description: string } | null = null;
 let lastHtml: string | null = null;
 let extensionUri: Uri | null = null;
 
+const stepViewProvider: WebviewViewProvider = {
+  resolveWebviewView(webviewView) {
+    stepView = webviewView;
+    webviewView.webview.options = {
+      enableScripts: true,
+      localResourceRoots: localResourceRoots()
+    };
+    bindWebview(webviewView.webview);
+    webviewView.onDidDispose(() => {
+      if (stepView === webviewView) {
+        stepView = null;
+      }
+    });
+    paintStep(webviewView);
+  }
+};
+
 export function initializeWebviewPlayer(context: ExtensionContext) {
   extensionUri = context.extensionUri;
+  context.subscriptions.push(
+    window.registerWebviewViewProvider(STEP_VIEW_ID, stepViewProvider, {
+      webviewOptions: { retainContextWhenHidden: true }
+    })
+  );
+  const disposeReaction = reaction(
+    () => [
+      store.tours.map(tour => [tour.id, tour.title, tour.steps.length]),
+      store.activeTour?.tour.id,
+      store.activeTour?.step
+    ],
+    () => {
+      if (stepView) {
+        paintStep(stepView);
+      }
+    }
+  );
+  context.subscriptions.push({ dispose: disposeReaction });
 }
 
 export function disposeWebviewPlayer() {
-  panel?.dispose();
-  panel = null;
   inset?.dispose();
   inset = null;
   insetAnchor = null;
+  renderRequest = null;
   lastHtml = null;
+  if (stepView) {
+    paintStep(stepView);
+  }
 }
 
 export function focusWebviewPlayer() {
-  panel?.reveal(ViewColumn.Beside, true);
+  if (stepView) {
+    stepView.show?.(true);
+    return;
+  }
+  void commands.executeCommand(`${STEP_VIEW_ID}.focus`);
 }
 
 function localResourceRoots(): Uri[] {
@@ -109,8 +236,29 @@ function bindWebview(webview: Webview) {
           message.stepNumber
         );
         break;
+      case "openStep":
+        if (store.activeTour) {
+          const sameStep = store.activeTour.step === message.stepNumber;
+          void Promise.resolve(
+            commands.executeCommand(
+              `${EXTENSION_NAME}.startTour`,
+              store.activeTour.tour,
+              message.stepNumber,
+              store.activeTour.workspaceRoot,
+              store.activeTour.tours
+            )
+          ).then(() => {
+            if (sameStep) {
+              commands.executeCommand(`${EXTENSION_NAME}.focusStep`);
+            }
+          });
+        }
+        break;
       case "end":
         commands.executeCommand(`${EXTENSION_NAME}.endTour`);
+        break;
+      case "closeOpenedFiles":
+        void closeFilesOpenedByTour();
         break;
       case "edit":
         commands.executeCommand(`${EXTENSION_NAME}.editTour`);
@@ -127,9 +275,16 @@ function bindWebview(webview: Webview) {
           encodeURIComponent(message.code)
         );
         break;
-      case "openFile":
-        commands.executeCommand("vscode.open", Uri.parse(message.uri));
+      case "openFile": {
+        const uri = Uri.parse(message.uri);
+        const alreadyOpen = findTab(uri);
+        void commands.executeCommand("vscode.open", uri).then(() => {
+          if (!alreadyOpen) {
+            noteFileOpenedByTour(uri);
+          }
+        });
         break;
+      }
       case "startTour":
         commands.executeCommand(
           `${EXTENSION_NAME}.startTourByTitle`,
@@ -224,8 +379,6 @@ function openInset(
         inset = null;
       }
     });
-    panel?.dispose();
-    panel = null;
     return created.webview;
   } catch (error) {
     console.error(error);
@@ -234,27 +387,16 @@ function openInset(
   }
 }
 
-function openPanel(title: string): Webview {
-  if (!panel) {
-    panel = window.createWebviewPanel(
-      "codetour.player",
-      title,
-      { viewColumn: ViewColumn.Beside, preserveFocus: true },
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: localResourceRoots()
-      }
-    );
-    panel.onDidDispose(() => {
-      panel = null;
-    });
-    bindWebview(panel.webview);
-  } else {
-    panel.title = title;
-    panel.reveal(ViewColumn.Beside, true);
-  }
-  return panel.webview;
+function paintStep(view: WebviewView) {
+  view.title = "Tours";
+  const webview = view.webview;
+  const activeTour = renderRequest?.tour || store.activeTour?.tour || null;
+  const stepIndex = renderRequest?.stepIndex ?? store.activeTour?.step ?? -1;
+  const state: TourNoteState = {
+    tours: buildTourSections(activeTour, stepIndex, webview)
+  };
+  lastHtml = getHtml(state, webview.cspSource, false);
+  webview.html = lastHtml;
 }
 
 export function renderWebviewStep(
@@ -262,26 +404,55 @@ export function renderWebviewStep(
   stepIndex: number,
   step: CodeTourStep,
   navigation: StepNavigationInfo,
-  editor?: TextEditor,
-  line?: number
+  _editor?: TextEditor,
+  _line?: number
 ) {
-  const embedded = editor !== undefined && line !== undefined;
-  const webview =
-    (embedded ? openInset(editor, line, step.description || "") : undefined) ||
-    openPanel(getTourTitle(tour));
+  inset?.dispose();
+  inset = null;
+  insetAnchor = null;
+  renderRequest = { tour, stepIndex, step, navigation };
+  revealStepView();
+}
 
-  const state: TourNoteState = {
-    tourTitle: getTourTitle(tour),
-    stepIndex,
-    totalSteps: tour.steps.length,
-    stepTitle: getStepLabel(tour, stepIndex, false, false) || undefined,
-    descriptionHtml: renderMarkdown(step.description || "", webview, tour),
-    navigation,
-    canEdit: true
-  };
+function buildTourSections(
+  activeTour: CodeTour | null,
+  stepIndex: number,
+  webview: Webview
+): TourSection[] {
+  const tours = [...(store.activeTour?.tours || store.tours)];
+  if (activeTour && !tours.some(item => item.id === activeTour.id)) {
+    tours.unshift(activeTour);
+  }
+  return tours.map(item => {
+    const active = Boolean(activeTour && item.id === activeTour.id);
+    return {
+      title: getTourTitle(item),
+      stepCount: item.steps.length,
+      active,
+      complete: progress?.isComplete(item) ?? false,
+      steps: item.steps.map((step, index) => ({
+        index,
+        title: getStepLabel(item, index, false, false) || `Step ${index + 1}`,
+        descriptionHtml: renderMarkdown(step.description || "", webview, item),
+        active: active && index === stepIndex
+      }))
+    };
+  });
+}
 
-  lastHtml = getHtml(state, webview.cspSource, inset !== null);
-  webview.html = lastHtml;
+function revealStepView(attempt = 0) {
+  if (!renderRequest) {
+    return;
+  }
+  if (stepView) {
+    paintStep(stepView);
+    stepView.show?.(true);
+    return;
+  }
+  void commands.executeCommand(`${STEP_VIEW_ID}.focus`);
+  if (attempt < 8) {
+    setTimeout(() => revealStepView(attempt + 1), 50);
+  }
 }
 
 const MATERIAL_ICONS: Record<string, string> = {
@@ -516,23 +687,32 @@ function renderMarkdown(markdown: string, webview: Webview, tour: CodeTour): str
   return html.join("\n");
 }
 
-function navLabel(text: string | undefined): string {
-  return text ? `<span class="nav-label">${escapeHtml(text)}</span>` : "";
-}
-
 function getHtml(state: TourNoteState, cspSource: string, embedded: boolean): string {
-  const previous = state.navigation.previousTourTitle
-    ? `<button class="nav" title="Previous tour" data-action="previousTour" data-tour="${escapeHtml(state.navigation.previousTourTitle)}"><span class="material-symbols-outlined">chevron_left</span>${navLabel(state.navigation.previousTourTitle)}</button>`
-    : `<button class="nav" title="Previous" data-action="previous" ${state.navigation.hasPreviousStep ? "" : "disabled"}><span class="material-symbols-outlined">chevron_left</span>${navLabel(state.navigation.previousLabel)}</button>`;
-
-  const next = state.navigation.hasNextStep
-    ? `<button class="nav" title="Next" data-action="next">${navLabel(state.navigation.nextLabel)}<span class="material-symbols-outlined">chevron_right</span></button>`
-    : state.navigation.nextTourTitle
-    ? `<button class="nav" title="Next tour" data-action="finish" data-tour="${escapeHtml(state.navigation.nextTourTitle)}">${navLabel(state.navigation.nextTourTitle)}<span class="material-symbols-outlined">chevron_right</span></button>`
-    : `<button class="nav" title="Finish tour" data-action="finish">${navLabel("Finish")}<span class="material-symbols-outlined">chevron_right</span></button>`;
+  const tours = state.tours
+    .map(tour => {
+      const steps = tour.steps
+        .map(step => {
+          const active = step.active ? " is-active" : "";
+          const description = step.descriptionHtml
+            ? `<div class="markdown">${withIcons(step.descriptionHtml)}</div>`
+            : "";
+          const attrs = tour.active
+            ? `data-action="openStep" data-step="${step.index}"`
+            : `data-action="startTour" data-tour="${escapeHtml(tour.title)}" data-step="${step.index + 1}"`;
+          return `<section class="step-block${active}" ${attrs}><div class="step-title"><span class="step-number">${step.index + 1}</span>${escapeHtml(step.title)}</div>${description}</section>`;
+        })
+        .join("");
+      const open = tour.active ? " open" : "";
+      const active = tour.active ? " is-active" : "";
+      const footer = tour.active
+        ? `<div class="footer"><button type="button" class="ghost" data-action="closeOpenedFiles">Close files</button></div>`
+        : "";
+      return `<details class="tour-group${active}"${open} data-tour="${escapeHtml(tour.title)}"><summary class="tour-summary"><span class="material-symbols-outlined chevron">chevron_right</span><span class="tour-name">${escapeHtml(tour.title)}</span><span class="tour-meta">${tour.stepCount} steps</span></summary><div class="steps">${steps}</div>${footer}</details>`;
+    })
+    .join("");
 
   return `<!DOCTYPE html>
-<html lang="en" class="${embedded ? "embedded" : ""}">
+<html lang="en" class="${embedded ? "embedded" : "sidebar"}">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -563,6 +743,17 @@ function getHtml(state: TourNoteState, cspSource: string, embedded: boolean): st
   html.embedded, html.embedded body {
     overflow: hidden;
     height: 100%;
+  }
+  html.sidebar, html.sidebar body {
+    background: var(--vscode-sideBar-background);
+    padding: 0 !important;
+  }
+  html.sidebar .note {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
   }
   html.embedded body {
     display: flex;
@@ -624,37 +815,64 @@ function getHtml(state: TourNoteState, cspSource: string, embedded: boolean): st
     gap: 8px;
     min-width: 0;
   }
-  .step-title {
-    overflow: hidden;
+  .tour-name {
     color: var(--text);
     font-size: 13px;
     font-weight: 650;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.4;
   }
-  .bar-actions {
+  .step-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.4;
+  }
+  .step-number {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .steps { display: flex; flex-direction: column; gap: 32px; }
+  .step-block { cursor: pointer; }
+  .tour-group.is-active .step-block:not(.is-active) { opacity: 0.45; }
+  .tour-group.is-active .step-block:not(.is-active):hover { opacity: 1; }
+  .tours {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .tour-group > summary {
+    list-style: none;
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-left: auto;
-  }
-  .icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    color: var(--muted);
+    gap: 6px;
+    padding: 4px 12px 4px 2px;
+    cursor: pointer;
+    user-select: none;
     border-radius: 4px;
   }
-  .icon .material-symbols-outlined {
+  .tour-group > summary::-webkit-details-marker { display: none; }
+  .tour-group > summary:hover { background: var(--vscode-list-hoverBackground); }
+  .tour-group .chevron {
+    flex: none;
     font-size: 18px;
     margin: 0;
-    vertical-align: middle;
+    color: var(--muted);
+    transition: transform 0.12s ease;
   }
-  .icon:hover:not(:disabled),
+  .tour-group[open] > summary .chevron { transform: rotate(90deg); }
+  .tour-meta {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .tour-group .steps {
+    padding: 12px 0 4px 20px;
+  }
   .nav:hover:not(:disabled) { color: var(--link); }
-  .icon:disabled,
   .nav:disabled { opacity: 0.35; cursor: default; }
   .nav {
     display: inline-flex;
@@ -760,26 +978,25 @@ function getHtml(state: TourNoteState, cspSource: string, embedded: boolean): st
   .footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 12px;
     min-height: 24px;
+    padding: 4px 0 8px 20px;
   }
+  .ghost {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.2;
+    min-height: 24px;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+  .ghost:hover { color: var(--link); background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
 </style>
 </head>
-<body class="${embedded ? "embedded" : ""}">
+<body class="${embedded ? "embedded" : "sidebar"}">
   <article class="note">
-    <div class="bar">
-      <span class="step"><span>${state.stepIndex + 1}/${state.totalSteps}</span>${state.stepTitle ? `<span class="step-title">${escapeHtml(state.stepTitle)}</span>` : ""}</span>
-      <span class="bar-actions">
-        ${state.canEdit ? `<button class="icon" title="Edit" data-action="edit"><span class="material-symbols-outlined">edit</span></button>` : ""}
-        <button class="icon" title="End tour" data-action="end"><span class="material-symbols-outlined">stop</span></button>
-      </span>
-    </div>
-    <div class="markdown">${withIcons(state.descriptionHtml)}</div>
-    <div class="footer">
-      ${previous}
-      ${next}
-    </div>
+    <div class="tours">${tours || '<p class="empty">No tours found in this workspace.</p>'}</div>
   </article>
   <script>
     const vscode = acquireVsCodeApi();
@@ -789,7 +1006,7 @@ function getHtml(state: TourNoteState, cspSource: string, embedded: boolean): st
       if (target.tagName === "A") event.preventDefault();
       const action = target.getAttribute("data-action");
       const payload = { type: action };
-      if (action === "goToStep") payload.stepNumber = Number(target.getAttribute("data-step"));
+      if (action === "goToStep" || action === "openStep") payload.stepNumber = Number(target.getAttribute("data-step"));
       if (action === "previousTour") payload.tourTitle = target.getAttribute("data-tour");
       if (action === "finish") payload.nextTourTitle = target.getAttribute("data-tour") || undefined;
       if (action === "startTour") {
@@ -798,6 +1015,7 @@ function getHtml(state: TourNoteState, cspSource: string, embedded: boolean): st
         if (step) payload.stepNumber = Number(step);
       }
       if (action === "openFile") payload.uri = target.getAttribute("data-uri");
+      if (action === "closeOpenedFiles") event.stopPropagation();
       if (action === "executeCommand") {
         payload.command = target.getAttribute("data-command");
         payload.args = JSON.parse(target.getAttribute("data-args") || "[]");
@@ -828,6 +1046,17 @@ function getHtml(state: TourNoteState, cspSource: string, embedded: boolean): st
         vscode.postMessage({ type: "fit", needed, visible });
       }
     }
+    document.querySelectorAll("details.tour-group").forEach(group => {
+      group.addEventListener("toggle", () => {
+        if (!group.open || group.classList.contains("is-active")) return;
+        vscode.postMessage({
+          type: "startTour",
+          tourTitle: group.getAttribute("data-tour"),
+          stepNumber: 1
+        });
+      });
+    });
+    document.querySelector(".step-block.is-active")?.scrollIntoView({ block: "nearest" });
     requestAnimationFrame(fit);
     window.addEventListener("load", fit);
     document.fonts?.ready.then(fit);
