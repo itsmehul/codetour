@@ -57,74 +57,7 @@ interface WebviewEditorInset {
   dispose(): void;
 }
 
-interface TourTab {
-  input?: { uri?: Uri; modified?: Uri; original?: Uri };
-}
-
-interface TabGroups {
-  all: ReadonlyArray<{ tabs: readonly TourTab[] }>;
-  close(tab: TourTab): Thenable<boolean>;
-}
-
 const STEP_VIEW_ID = "codetour.step";
-const openedByTour: Uri[] = [];
-
-export function noteFileOpenedByTour(uri: Uri) {
-  if (!openedByTour.some(item => sameFile(item, uri))) {
-    openedByTour.push(uri);
-  }
-}
-
-async function closeFilesOpenedByTour() {
-  const uris = openedByTour.splice(0);
-  try {
-    for (const uri of uris) {
-      const tab = findTab(uri);
-      if (tab) {
-        await editorTabs().close(tab);
-        continue;
-      }
-      await window.showTextDocument(uri, { preview: false, preserveFocus: false });
-      await commands.executeCommand("workbench.action.closeActiveEditor");
-    }
-  } finally {
-    if (store.activeTour) {
-      await commands.executeCommand(`${EXTENSION_NAME}.endTour`);
-    }
-  }
-}
-
-function editorTabs(): TabGroups {
-  return (window as unknown as { tabGroups: TabGroups }).tabGroups;
-}
-
-function findTab(uri: Uri): TourTab | undefined {
-  for (const group of editorTabs().all) {
-    for (const tab of group.tabs) {
-      if (tabFileUris(tab).some(item => sameFile(item, uri))) {
-        return tab;
-      }
-    }
-  }
-  return undefined;
-}
-
-function tabFileUris(tab: TourTab): Uri[] {
-  const input = tab.input;
-  if (!input) {
-    return [];
-  }
-  return [input.uri, input.modified, input.original].filter(
-    (item): item is Uri => Boolean(item?.scheme)
-  );
-}
-
-function sameFile(left: Uri, right: Uri): boolean {
-  if (left.toString() === right.toString()) {
-    return true;
-  }
-  return left.scheme === right.scheme && left.fsPath === right.fsPath && left.fsPath.length > 0;
-}
 
 let stepView: WebviewView | null = null;
 let renderRequest: {
@@ -138,7 +71,49 @@ let insetHeight = 0;
 let insetAnchor: { editor: TextEditor; line: number; description: string } | null = null;
 let lastHtml: string | null = null;
 let extensionUri: Uri | null = null;
-let stepLayout: "list" | "wizard" = "list";
+let youtubeRelayOrigin: string | null = null;
+
+function startYoutubeRelay(context: ExtensionContext) {
+  if (typeof process === "undefined" || !process.versions?.node) {
+    return;
+  }
+  try {
+    const http = (eval("require") as NodeRequire)("http") as typeof import("http");
+    const server = http.createServer((req, res) => {
+      const parsed = new URL(req.url || "/", "http://127.0.0.1");
+      const id = parsed.searchParams.get("v") || "";
+      if (!/^[\w-]{11}$/.test(id)) {
+        res.writeHead(400);
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Referrer-Policy": "strict-origin-when-cross-origin"
+      });
+      res.end(
+        `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><meta name="referrer" content="strict-origin-when-cross-origin" /><style>html,body{margin:0;height:100%;background:#000}iframe{width:100%;height:100%;border:0}</style></head><body><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="YouTube video" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></body></html>`
+      );
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address && typeof address !== "string") {
+        youtubeRelayOrigin = `http://127.0.0.1:${address.port}`;
+        if (stepView) {
+          paintStep(stepView);
+        }
+      }
+    });
+    context.subscriptions.push({
+      dispose: () => {
+        youtubeRelayOrigin = null;
+        server.close();
+      }
+    });
+  } catch {
+    youtubeRelayOrigin = null;
+  }
+}
 
 const stepViewProvider: WebviewViewProvider = {
   resolveWebviewView(webviewView) {
@@ -159,6 +134,7 @@ const stepViewProvider: WebviewViewProvider = {
 
 export function initializeWebviewPlayer(context: ExtensionContext) {
   extensionUri = context.extensionUri;
+  startYoutubeRelay(context);
   context.subscriptions.push(
     window.registerWebviewViewProvider(STEP_VIEW_ID, stepViewProvider, {
       webviewOptions: { retainContextWhenHidden: true }
@@ -258,9 +234,6 @@ function bindWebview(webview: Webview) {
       case "end":
         commands.executeCommand(`${EXTENSION_NAME}.endTour`);
         break;
-      case "closeOpenedFiles":
-        void closeFilesOpenedByTour();
-        break;
       case "edit":
         commands.executeCommand(`${EXTENSION_NAME}.editTour`);
         break;
@@ -276,16 +249,9 @@ function bindWebview(webview: Webview) {
           encodeURIComponent(message.code)
         );
         break;
-      case "openFile": {
-        const uri = Uri.parse(message.uri);
-        const alreadyOpen = findTab(uri);
-        void commands.executeCommand("vscode.open", uri).then(() => {
-          if (!alreadyOpen) {
-            noteFileOpenedByTour(uri);
-          }
-        });
+      case "openFile":
+        commands.executeCommand("vscode.open", Uri.parse(message.uri));
         break;
-      }
       case "startTour":
         commands.executeCommand(
           `${EXTENSION_NAME}.startTourByTitle`,
@@ -301,14 +267,6 @@ function bindWebview(webview: Webview) {
         break;
       case "scroll":
         scrollEditor(Number(message.deltaY));
-        break;
-      case "setLayout":
-        if (message.layout === "list" || message.layout === "wizard") {
-          stepLayout = message.layout;
-          if (stepView) {
-            paintStep(stepView);
-          }
-        }
         break;
     }
   });
@@ -397,14 +355,14 @@ function openInset(
 }
 
 function paintStep(view: WebviewView) {
-  view.title = "Tours";
+  view.title = "Code Tour 2";
   const webview = view.webview;
   const activeTour = renderRequest?.tour || store.activeTour?.tour || null;
   const stepIndex = renderRequest?.stepIndex ?? store.activeTour?.step ?? -1;
   const state: TourNoteState = {
     tours: buildTourSections(activeTour, stepIndex, webview)
   };
-  lastHtml = getHtml(state, webview.cspSource, false, stepLayout);
+  lastHtml = getHtml(state, webview.cspSource, false);
   webview.html = lastHtml;
 }
 
@@ -586,6 +544,44 @@ function renderInline(text: string, webview: Webview, tour: CodeTour): string {
   return value.replace(/\u0000(\d+)\u0000/g, (_, index) => codes[Number(index)]);
 }
 
+function youtubeId(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.replace(/^www\./, "");
+  let id = "";
+  if (host === "youtu.be") {
+    id = parsed.pathname.slice(1).split("/")[0];
+  } else if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+    if (parsed.pathname === "/watch") {
+      id = parsed.searchParams.get("v") || "";
+    } else {
+      const [kind, value] = parsed.pathname.split("/").filter(Boolean);
+      if (kind === "embed" || kind === "shorts" || kind === "live") {
+        id = value || "";
+      }
+    }
+  }
+  return /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+function youtubeFrame(id: string): string {
+  const src = youtubeRelayOrigin
+    ? `${youtubeRelayOrigin}/?v=${id}`
+    : `https://www.youtube-nocookie.com/embed/${id}`;
+  return `<div class="video"><iframe src="${src}" title="YouTube video" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
+}
+
+function youtubeBlock(text: string): string | null {
+  const trimmed = text.trim();
+  const link = trimmed.match(/^!?\[([^\]]*)\]\(([^)\s]+)\)$/);
+  const id = youtubeId(link ? link[2] : trimmed);
+  return id ? youtubeFrame(id) : null;
+}
+
 function renderMarkdown(markdown: string, webview: Webview, tour: CodeTour): string {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
   const html: string[] = [];
@@ -606,6 +602,13 @@ function renderMarkdown(markdown: string, webview: Webview, tour: CodeTour): str
       const raw = code.join("\n");
       const encoded = encodeURIComponent(raw);
       html.push(`<pre data-lang="${escapeHtml(language)}"><div class="pre-tools"><button data-action="copyCode" data-code="${encoded}">Copy</button><button data-action="insertCode" data-code="${encoded}">Insert</button></div><code>${escapeHtml(raw)}</code></pre>`);
+      continue;
+    }
+
+    const video = youtubeBlock(line);
+    if (video) {
+      html.push(video);
+      index++;
       continue;
     }
 
@@ -681,6 +684,7 @@ function renderMarkdown(markdown: string, webview: Webview, tour: CodeTour): str
       !/^```/.test(lines[index]) &&
       !/^#{1,6}\s/.test(lines[index]) &&
       !/^>>\s/.test(lines[index]) &&
+      !youtubeBlock(lines[index]) &&
       !/^\s*[-*+]\s+/.test(lines[index]) &&
       !/^\s*\d+\.\s+/.test(lines[index]) &&
       !lines[index].startsWith(">") &&
@@ -695,64 +699,67 @@ function renderMarkdown(markdown: string, webview: Webview, tour: CodeTour): str
   return html.join("\n");
 }
 
-function viewToggle(layout: "list" | "wizard", showToggle: boolean, closeFiles: boolean): string {
-  const listOn = layout === "list" ? " is-on" : "";
-  const wizardOn = layout === "wizard" ? " is-on" : "";
-  const close = closeFiles
-    ? `<button type="button" class="ghost close-files" data-action="closeOpenedFiles">Close files</button>`
-    : "";
-  const toggle = showToggle
-    ? `<span class="layout-label">${layout === "wizard" ? "One step" : "All steps"}</span><div class="view-toggle" role="group" aria-label="Step layout"><button type="button" class="ghost${listOn}" data-action="setLayout" data-layout="list" title="List" aria-pressed="${layout === "list"}"><span class="material-symbols-outlined">view_list</span></button><button type="button" class="ghost${wizardOn}" data-action="setLayout" data-layout="wizard" title="One at a time" aria-pressed="${layout === "wizard"}"><span class="material-symbols-outlined">view_carousel</span></button></div>`
-    : "";
-  return `<div class="layout-bar">${close}${toggle}</div>`;
-}
-
 function wizardNav(count: number, index: number): string {
   const previous = index > 0 ? "" : " disabled";
   const next = index < count - 1 ? "" : " disabled";
   return `<div class="wizard-nav"><button type="button" class="nav" data-action="openStep" data-step="${index - 1}"${previous}><span class="material-symbols-outlined">arrow_back</span><span class="nav-label">Previous</span></button><span class="wizard-count">${index + 1} / ${count}</span><button type="button" class="nav" data-action="openStep" data-step="${index + 1}"${next}><span class="nav-label">Next</span><span class="material-symbols-outlined">arrow_forward</span></button></div>`;
 }
 
+function stepAttrs(tour: TourSection, index: number): string {
+  return tour.active
+    ? `data-action="openStep" data-step="${index}"`
+    : `data-action="startTour" data-tour="${escapeHtml(tour.title)}" data-step="${index + 1}"`;
+}
+
 function getHtml(
   state: TourNoteState,
   cspSource: string,
-  embedded: boolean,
-  layout: "list" | "wizard" = "list"
+  embedded: boolean
 ): string {
-  const tours = state.tours
+  const activeTour = state.tours.find(tour => tour.active);
+  const activeIndex = activeTour?.steps.findIndex(step => step.active) ?? -1;
+  const rail = state.tours
     .map(tour => {
-      const activeIndex = tour.steps.findIndex(step => step.active);
-      const steps = tour.steps
+      const links = tour.steps
         .map(step => {
           const active = step.active ? " is-active" : "";
-          const description = step.descriptionHtml
-            ? `<div class="markdown">${withIcons(step.descriptionHtml)}</div>`
-            : "";
-          const attrs = tour.active
-            ? `data-action="openStep" data-step="${step.index}"`
-            : `data-action="startTour" data-tour="${escapeHtml(tour.title)}" data-step="${step.index + 1}"`;
-          return `<section class="step-block${active}" ${attrs}><div class="step-title"><span class="step-number">${step.index + 1}</span>${escapeHtml(step.title)}</div>${description}</section>`;
+          return `<button type="button" class="rail-step${active}" ${stepAttrs(tour, step.index)}><span class="step-number">${step.index + 1}</span><span class="rail-label">${escapeHtml(step.title)}</span></button>`;
         })
         .join("");
       const open = tour.active ? " open" : "";
       const active = tour.active ? " is-active" : "";
-      const wizard =
-        tour.active && tour.steps.length > 1
-          ? wizardNav(tour.steps.length, activeIndex < 0 ? 0 : activeIndex)
-          : "";
-      return `<details class="tour-group${active}"${open} data-tour="${escapeHtml(tour.title)}"><summary class="tour-summary"><span class="material-symbols-outlined chevron">chevron_right</span><span class="tour-name">${escapeHtml(tour.title)}</span><span class="tour-meta">${tour.stepCount} steps</span></summary><div class="steps">${steps}</div>${wizard}</details>`;
+      return `<details class="tour-group${active}"${open} data-tour="${escapeHtml(tour.title)}"><summary class="tour-summary"><span class="chevron" aria-hidden="true"></span><span class="tour-name">${escapeHtml(tour.title)}</span><span class="tour-meta">${tour.stepCount}</span></summary><div class="rail-steps">${links}</div></details>`;
     })
     .join("");
-  const showToggle = state.tours.some(tour => tour.steps.length > 1);
-  const closeFiles = state.tours.some(tour => tour.active);
-  const toggle = showToggle || closeFiles ? viewToggle(layout, showToggle, closeFiles) : "";
+  const visibleSteps = (activeTour?.steps || []).filter(
+    step => step.active || activeIndex < 0
+  );
+  const readingSteps = visibleSteps
+    .map(step => {
+      const active = step.active ? " is-active" : "";
+      const description = step.descriptionHtml
+        ? `<div class="markdown">${withIcons(step.descriptionHtml)}</div>`
+        : "";
+      const tour = activeTour!;
+      return `<section class="step-block${active}" ${stepAttrs(tour, step.index)}><div class="step-title">${escapeHtml(step.title)}</div>${description}</section>`;
+    })
+    .join("");
+  const wizard =
+    activeTour && activeTour.steps.length > 1
+      ? wizardNav(activeTour.steps.length, activeIndex < 0 ? 0 : activeIndex)
+      : "";
+  const reading = activeTour
+    ? `<div class="reading-body"><div class="steps">${readingSteps}</div></div>${wizard}`
+    : `<div class="reading-body"><p class="empty">No tours found in this workspace.</p></div>`;
+  const embeddedNote = `<article class="note"><div class="tours">${rail || '<p class="empty">No tours found in this workspace.</p>'}</div></article>`;
+  const panelNote = `<div class="panel-shell"><nav class="rail" aria-label="Tours">${rail || ""}</nav><section class="reading">${reading}</section></div>`;
 
   return `<!DOCTYPE html>
-<html lang="en" class="${embedded ? "embedded" : "sidebar"}">
+<html lang="en" class="${embedded ? "embedded" : "panel"}">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} https: data:; style-src ${cspSource} 'unsafe-inline' https://fonts.googleapis.com; font-src ${cspSource} https://fonts.gstatic.com; script-src 'unsafe-inline';" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} https: data:; style-src ${cspSource} 'unsafe-inline' https://fonts.googleapis.com; font-src ${cspSource} https://fonts.gstatic.com; script-src 'unsafe-inline'; frame-src ${youtubeRelayOrigin ? `${youtubeRelayOrigin} ` : ""}https://www.youtube-nocookie.com;" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" />
 <style>
   :root {
@@ -780,17 +787,89 @@ function getHtml(
     overflow: hidden;
     height: 100%;
   }
-  html.sidebar, html.sidebar body {
-    background: var(--vscode-sideBar-background);
+  html.panel, html.panel body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--vscode-panel-background);
     padding: 0 !important;
   }
-  html.sidebar .note {
-    max-width: none;
-    width: 100%;
+  html.panel .panel-shell {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+  }
+  html.panel .rail {
+    flex: none;
+    width: 240px;
+    overflow: auto;
+    border-right: 1px solid var(--line);
+    background: var(--vscode-sideBar-background, var(--vscode-panel-background));
+    padding: 8px 0 12px;
+  }
+  html.panel .reading {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  html.panel .reading-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 16px 12px;
+  }
+  html.panel .steps { gap: 16px; }
+  html.panel .step-block + .step-block {
+    padding-top: 14px;
+  }
+  html.panel .markdown p { margin: 0 0 0.65em; }
+  html.panel .markdown h1,
+  html.panel .markdown h2,
+  html.panel .markdown h3,
+  html.panel .markdown h4 { margin: 0.9em 0 0.3em; }
+  html.panel .wizard-nav {
+    position: static;
+    flex: none;
     margin: 0;
+    background: var(--vscode-panel-background);
+  }
+  .rail-steps { display: flex; flex-direction: column; padding: 4px 0 10px; }
+  .rail-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 22px;
+    padding: 1px 14px 1px 22px;
+    border-radius: 0;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 1.25;
+  }
+  .rail-step:hover { background: var(--vscode-list-hoverBackground); }
+  .rail-step.is-active {
+    background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground));
+    color: var(--vscode-list-inactiveSelectionForeground, var(--text));
+  }
+  .rail-step .step-number {
+    min-width: 0;
+    height: auto;
     padding: 0;
     border-radius: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
   }
+  .rail-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html.panel .tour-group > summary { margin: 0 10px; }
+  html.panel .tour-group.is-active .step-block:not(.is-active) { opacity: 1; }
   html.embedded body {
     display: flex;
     flex-direction: column;
@@ -824,17 +903,16 @@ function getHtml(
   .note {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 4px;
     max-width: 700px;
     margin: 8px auto;
-    padding: 12px;
-    background: var(--bg);
-    border-radius: 8px;
+    padding: 4px 0;
+    background: transparent;
   }
   body.embedded .note {
     max-width: none;
-    margin: 8px;
-    padding: 8px;
+    margin: 6px 0;
+    padding: 0;
   }
   .bar {
     display: flex;
@@ -852,22 +930,29 @@ function getHtml(
     min-width: 0;
   }
   .tour-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text);
     font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    line-height: 1.4;
+    font-weight: 500;
+    letter-spacing: -0.011em;
+    line-height: 1;
   }
   .step-title {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    margin-bottom: 10px;
-    color: var(--text);
-    font-size: 15.5px;
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    line-height: 1.35;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 450;
+    letter-spacing: 0.01em;
+    line-height: 1.3;
+    text-align: center;
+    opacity: 0.72;
   }
   .step-number {
     flex: none;
@@ -899,82 +984,45 @@ function getHtml(
   .tours {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 2px;
   }
   .tour-group > summary {
     list-style: none;
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 0 12px;
-    padding: 7px 10px;
+    gap: 7px;
+    min-height: 26px;
+    margin: 0 8px;
+    padding: 0 8px 0 6px;
     cursor: pointer;
     user-select: none;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--text) 6%, transparent);
-    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
-    transition: background 0.12s ease, border-color 0.12s ease;
+    border-radius: 6px;
+    background: transparent;
+    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
   }
   .tour-group > summary::-webkit-details-marker { display: none; }
   .tour-group > summary:hover {
-    background: color-mix(in srgb, var(--text) 10%, transparent);
-    border-color: color-mix(in srgb, var(--text) 20%, transparent);
+    border-color: color-mix(in srgb, var(--text) 18%, transparent);
   }
   .tour-group .chevron {
     flex: none;
-    font-size: 16px;
-    margin: 0;
-    color: var(--muted);
-    opacity: 0.7;
+    width: 5px;
+    height: 5px;
+    margin: 0 1px 0 2px;
+    border-right: 1.25px solid color-mix(in srgb, var(--text) 55%, transparent);
+    border-bottom: 1.25px solid color-mix(in srgb, var(--text) 55%, transparent);
+    transform: rotate(-45deg);
     transition: transform 0.12s ease;
   }
-  .tour-group[open] > summary .chevron { transform: rotate(90deg); }
+  .tour-group[open] > summary .chevron { transform: rotate(45deg); }
   .tour-meta {
     margin-left: auto;
-    color: var(--muted);
+    color: color-mix(in srgb, var(--text) 38%, transparent);
     font-size: 11.5px;
     font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
   }
-  .layout-bar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 8px 14px 0;
-  }
-  .layout-label {
-    color: var(--muted);
-    font-size: 12px;
-  }
-  .close-files {
-    margin-right: 4px;
-  }
-  .view-toggle {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px;
-    border-radius: 6px;
-    background: var(--vscode-toolbar-hoverBackground, var(--soft));
-  }
-  .view-toggle button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 20px;
-    border-radius: 4px;
-    color: var(--muted);
-  }
-  .view-toggle button .material-symbols-outlined {
-    font-size: 16px;
-    margin: 0;
-    vertical-align: middle;
-  }
-  .view-toggle button.is-on {
-    color: var(--text);
-    background: var(--vscode-sideBar-background, var(--bg));
-  }
-  .view-toggle button:hover { color: var(--text); }
   body.is-wizard .tour-group.is-active .step-block:not(.is-active) { display: none; }
   body.is-wizard .tour-group.is-active .step-block + .step-block { padding-top: 0; border-top: 0; }
   body.is-wizard .tour-group.is-active .steps { gap: 12px; padding: 20px 16px 24px; }
@@ -990,7 +1038,8 @@ function getHtml(
     border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
     background: var(--vscode-sideBar-background);
   }
-  body.is-wizard .tour-group.is-active .wizard-nav { display: flex; }
+  body.is-wizard .tour-group.is-active .wizard-nav,
+  html.panel body.is-wizard .reading > .wizard-nav { display: flex; }
   .wizard-nav .nav { max-width: none; }
   .wizard-count {
     color: var(--muted);
@@ -1043,6 +1092,19 @@ function getHtml(
   .markdown h2 { font-size: 1.35em; }
   .markdown h3 { font-size: 1.12em; }
   .markdown p { margin: 0 0 1em; }
+  .markdown .video {
+    position: relative;
+    margin: 0 0 1em;
+    aspect-ratio: 16 / 9;
+  }
+  .markdown .video iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 8px;
+  }
   .markdown a { color: var(--link); text-decoration: none; }
   .markdown a:hover { text-decoration: underline; }
   .markdown ul, .markdown ol { margin: 0 0 1em; padding-left: 1.3em; }
@@ -1068,6 +1130,19 @@ function getHtml(
     background: var(--soft);
     border-radius: 8px;
     line-height: 1.55;
+  }
+  .video {
+    position: relative;
+    height: 0;
+    margin: 0 0 1em;
+    padding-bottom: 56.25%;
+  }
+  .video iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
   }
   .markdown pre code {
     background: none;
@@ -1123,11 +1198,8 @@ function getHtml(
   .ghost:hover { color: var(--link); background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
 </style>
 </head>
-<body class="${embedded ? "embedded" : "sidebar"}${layout === "wizard" ? " is-wizard" : ""}">
-  <article class="note">
-    ${toggle}
-    <div class="tours">${tours || '<p class="empty">No tours found in this workspace.</p>'}</div>
-  </article>
+<body class="${embedded ? "embedded" : "panel"} is-wizard">
+  ${embedded ? embeddedNote : panelNote}
   <script>
     const vscode = acquireVsCodeApi();
     document.addEventListener("click", event => {
@@ -1145,12 +1217,6 @@ function getHtml(
         if (step) payload.stepNumber = Number(step);
       }
       if (action === "openFile") payload.uri = target.getAttribute("data-uri");
-      if (action === "closeOpenedFiles") event.stopPropagation();
-      if (action === "setLayout") {
-        event.preventDefault();
-        event.stopPropagation();
-        payload.layout = target.getAttribute("data-layout");
-      }
       if (action === "executeCommand") {
         payload.command = target.getAttribute("data-command");
         payload.args = JSON.parse(target.getAttribute("data-args") || "[]");
@@ -1191,7 +1257,7 @@ function getHtml(
         });
       });
     });
-    document.querySelector(".step-block.is-active")?.scrollIntoView({ block: "nearest" });
+    document.querySelector(".rail-step.is-active, .step-block.is-active")?.scrollIntoView({ block: "nearest" });
     requestAnimationFrame(fit);
     window.addEventListener("load", fit);
     document.fonts?.ready.then(fit);

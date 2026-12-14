@@ -588,7 +588,7 @@
       ]
     },
     "viewsContainers": {
-      "activitybar": [
+      "panel": [
         {
           "id": "codetour",
           "title": "Code Tour 2",
@@ -600,7 +600,7 @@
       "codetour": [
         {
           "id": "codetour.step",
-          "name": "Tours",
+          "name": "Code Tour 2",
           "type": "webview",
           "when": "(workspaceFolderCount != 0 || codetour:inTour) && !codetour:recording"
         },

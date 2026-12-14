@@ -46,7 +46,6 @@ import {
   disposeWebviewPlayer,
   focusWebviewPlayer,
   initializeWebviewPlayer,
-  noteFileOpenedByTour,
   renderWebviewStep,
   StepNavigationInfo
 } from "./webview";
@@ -435,10 +434,6 @@ async function showDocument(uri: Uri, range: Range, selection?: Selection) {
     editor => editor.document.uri.toString() === uri.toString()
   );
   const document = visible || (await window.showTextDocument(uri, { preserveFocus: true }));
-
-  if (!visible) {
-    noteFileOpenedByTour(document.document.uri);
-  }
 
   // TODO: Figure out how to force focus when navigating
   // to documents which are already open.
