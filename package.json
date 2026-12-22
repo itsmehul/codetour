@@ -1,6 +1,6 @@
 {
-  "name": "code-tour-2",
-  "displayName": "Code Tour 2",
+  "name": "code-tour",
+  "displayName": "Code Tour",
   "description": "VS Code extension that allows you to record and playback guided tours of codebases, directly within the editor",
   "publisher": "mehulgawde",
   "version": "0.0.59",
@@ -598,7 +598,7 @@
       "panel": [
         {
           "id": "codetour",
-          "title": "Code Tour 2",
+          "title": "Code Tour",
           "icon": "images/activity.svg"
         }
       ]
@@ -607,7 +607,7 @@
       "codetour": [
         {
           "id": "codetour.step",
-          "name": "Code Tour 2",
+          "name": "Code Tour",
           "type": "webview",
           "when": "(workspaceFolderCount != 0 || codetour:inTour) && !codetour:recording"
         },

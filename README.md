@@ -408,7 +408,7 @@ In addition to the aforementioned functions, the extension API also allows subsc
 ```javascript
 // Check if the end-user has the CodeTour extension installed.
 const codeTourExtension = vscode.extensions.getExtension(
-  "vsls-contrib.codetour"
+  "mehulgawde.code-tour"
 );
 if (codeTourExtension) {
   // Grab the extension API.

@@ -2,10 +2,9 @@
 // Licensed under the MIT License.
 
 import * as vsls from "vsls";
-import { EXTENSION_NAME } from "../constants";
 
 export async function registerLiveShareModule() {
-  const vslsApi = await vsls.getApi(`vsls-contrib.${EXTENSION_NAME}`);
+  const vslsApi = await vsls.getApi(`mehulgawde.code-tour`);
   if (!vslsApi) return;
 
   vslsApi.onDidChangeSession(e => {

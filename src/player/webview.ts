@@ -321,7 +321,7 @@ function bindWebview(webview: Webview) {
 }
 
 function paintStep(view: WebviewView) {
-  view.title = "Code Tour 2";
+  view.title = "Code Tour";
   const webview = view.webview;
   const activeTour = renderRequest?.tour || store.activeTour?.tour || null;
   const stepIndex = renderRequest?.stepIndex ?? store.activeTour?.step ?? -1;
