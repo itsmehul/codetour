@@ -32,7 +32,6 @@ import {
   getActiveTourNumber,
   getFileUri,
   getStepFileUri,
-  getStepLabel,
   getTourTitle
 } from "../utils";
 import { registerCodeStatusModule } from "./codeStatus";
@@ -46,8 +45,7 @@ import {
   disposeWebviewPlayer,
   focusWebviewPlayer,
   initializeWebviewPlayer,
-  renderWebviewStep,
-  StepNavigationInfo
+  renderWebviewStep
 } from "./webview";
 
 const CONTROLLER_ID = "codetour";
@@ -154,11 +152,13 @@ function clearStepHighlight() {
 
 export async function focusPlayer() {
   if (store.activeTour?.thread) {
-    showDocument(store.activeTour.thread.uri, store.activeTour.thread.range);
+    showDocument(store.activeTour.thread.uri, store.activeTour.thread.range!);
   } else if (stepLocation) {
     await showDocument(stepLocation.uri, stepLocation.range, stepLocation.selection);
   }
-  focusWebviewPlayer();
+  if (!store.isRecording) {
+    focusWebviewPlayer();
+  }
 }
 
 export async function startPlayer() {
@@ -330,11 +330,12 @@ async function renderCurrentStep() {
 
   const editor = await showDocument(uri, range, selection);
   stepLocation = { uri, range, selection };
-  const isEditing = store.isRecording && store.isEditing;
 
   clearStepHighlight();
 
-  if (isEditing) {
+  if (store.isRecording) {
+    // The player isn't visible while recording, so the
+    // step is always displayed as an editable comment.
     disposeWebviewPlayer();
     const thread = controller!.createCommentThread(uri, range, []);
     thread.canReply = false;
@@ -344,7 +345,7 @@ async function renderCurrentStep() {
         step.description,
         step.title || label,
         thread,
-        CommentMode.Editing
+        store.isEditing ? CommentMode.Editing : CommentMode.Preview
       )
     ];
     store.activeTour!.thread = thread;
@@ -360,21 +361,7 @@ async function renderCurrentStep() {
       [step.selection ? new Range(selection.start, selection.end) : range]
     );
 
-    const navigation: StepNavigationInfo = {
-      hasPreviousStep,
-      previousLabel:
-        currentStep > 0
-          ? getStepLabel(currentTour, currentStep - 1, false, false)
-          : undefined,
-      previousTourTitle: previousTour ? getTourTitle(previousTour) : undefined,
-      hasNextStep,
-      nextLabel: hasNextStep
-        ? getStepLabel(currentTour, currentStep + 1, false, false)
-        : undefined,
-      isFinalStep,
-      nextTourTitle: nextTour ? getTourTitle(nextTour) : undefined
-    };
-    renderWebviewStep(currentTour, currentStep, step, navigation, editor, line!);
+    renderWebviewStep(currentTour, currentStep, { previousTour, nextTour });
   }
 
   if (store.activeTour?.thread) {
@@ -472,7 +459,6 @@ export function registerPlayerModule(context: ExtensionContext) {
       store.activeTour
         ? [
             store.activeTour.step,
-            store.progress.map(([id, steps]) => [id, steps.length]),
             store.activeTour.tour.title,
             store.activeTour.tour.steps.map(step => [
               step.title,

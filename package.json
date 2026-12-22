@@ -2,7 +2,7 @@
   "name": "code-tour-2",
   "displayName": "Code Tour 2",
   "description": "VS Code extension that allows you to record and playback guided tours of codebases, directly within the editor",
-  "publisher": "vsls-contrib",
+  "publisher": "mehulgawde",
   "version": "0.0.59",
   "author": {
     "name": "Microsoft Corporation"
@@ -20,9 +20,6 @@
   "engines": {
     "vscode": "^1.60.0"
   },
-  "enabledApiProposals": [
-    "editorInsets"
-  ],
   "categories": [
     "Other"
   ],
@@ -421,6 +418,16 @@
       ],
       "view/title": [
         {
+          "command": "codetour.editTour",
+          "when": "view == codetour.step && codetour:inTour && codetour:canEditTour",
+          "group": "navigation@0"
+        },
+        {
+          "command": "codetour.endTour",
+          "when": "view =~ /^codetour\\.(tours|step)$/ && codetour:inTour",
+          "group": "navigation@0"
+        },
+        {
           "command": "codetour.hideMarkers",
           "when": "view =~ /^codetour\\.(tours|step)$/ && codetour:showingMarkers",
           "group": "navigation@1"
@@ -673,6 +680,7 @@
     "@types/jexl": "^2.2.0",
     "axios": "^0.21.4",
     "jexl": "^2.3.0",
+    "markdown-it": "^14.3.4",
     "mobx": "^5.14.2",
     "os-browserify": "0.3.0",
     "path-browserify": "1.0.1",
@@ -680,6 +688,7 @@
     "vsls": "^1.0.2532"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^18.14.0",
     "@types/throttle-debounce": "^5.0.0",
     "@types/vscode": "^1.60",

@@ -132,7 +132,11 @@ export async function endCurrentCodeTour(fireEvent: boolean = true) {
 }
 
 export function moveCurrentCodeTourBackward() {
-  --store.activeTour!.step;
+  if (!store.activeTour || store.activeTour.step <= 0) {
+    return;
+  }
+
+  --store.activeTour.step;
 
   _onDidStartTour.fire([store.activeTour!.tour, store.activeTour!.step]);
 }
@@ -140,7 +144,15 @@ export function moveCurrentCodeTourBackward() {
 export async function moveCurrentCodeTourForward() {
   await progress.update();
 
-  store.activeTour!.step++;
+  // The tour could have ended or moved on while the progress was being saved
+  if (
+    !store.activeTour ||
+    store.activeTour.step >= store.activeTour.tour.steps.length - 1
+  ) {
+    return;
+  }
+
+  store.activeTour.step++;
 
   _onDidStartTour.fire([store.activeTour!.tour, store.activeTour!.step]);
 }
