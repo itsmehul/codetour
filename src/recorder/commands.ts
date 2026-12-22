@@ -784,13 +784,15 @@ export function registerRecorderCommands() {
       if (node instanceof CodeTourStepNode) {
         tour = node.tour;
 
-        if (additionalNodes) {
-          buttonSuffix = `${additionalNodes.length} Steps`;
-          messageSuffix = `${additionalNodes.length} selected steps`;
+        // The tree's selection can also include tours, and steps from
+        // other tours, neither of which should be deleted by this command.
+        steps = (additionalNodes || [node])
+          .filter(n => n instanceof CodeTourStepNode && n.tour.id === tour.id)
+          .map(n => n.stepNumber);
 
-          steps = additionalNodes.map(n => n.stepNumber);
-        } else {
-          steps = [node.stepNumber];
+        if (steps.length > 1) {
+          buttonSuffix = `${steps.length} Steps`;
+          messageSuffix = `${steps.length} selected steps`;
         }
       } else {
         tour = store.activeTour!.tour;
@@ -805,19 +807,25 @@ export function registerRecorderCommands() {
           `Delete ${buttonSuffix}`
         )
       ) {
-        steps.forEach(step => tour.steps.splice(step, 1));
+        runInAction(() => {
+          // Delete from the end, so that the remaining
+          // step numbers aren't shifted by each deletion.
+          [...steps]
+            .sort((a, b) => b - a)
+            .forEach(step => tour.steps.splice(step, 1));
+
+          if (store.activeTour && store.activeTour.tour.id === tour.id) {
+            const previousSteps = steps.filter(
+              step => step <= store.activeTour!.step
+            );
+            store.activeTour.step = Math.max(
+              store.activeTour.step - previousSteps.length,
+              tour.steps.length > 0 ? 0 : -1
+            );
+          }
+        });
 
         if (store.activeTour && store.activeTour.tour.id === tour.id) {
-          const previousSteps = steps.filter(
-            step => step <= store.activeTour!.step
-          );
-          if (
-            previousSteps.length > 0 &&
-            (store.activeTour!.step > 0 || tour.steps.length === 0)
-          ) {
-            store.activeTour!.step -= previousSteps.length;
-          }
-
           if (steps.includes(store.activeTour.step)) {
             // The only reason that a CodeTour content editor would be
             // open is because it was associated with the current step.

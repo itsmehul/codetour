@@ -182,7 +182,7 @@ export async function promptForTour(
     workspace
       .getConfiguration(EXTENSION_NAME)
       .get("promptForWorkspaceTours", true) &&
-    !isCodeSwingWorkspace(workspaceRoot)
+    !(await isCodeSwingWorkspace(workspaceRoot))
   ) {
     globalState.update(key, true);
 
