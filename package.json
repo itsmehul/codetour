@@ -3,7 +3,7 @@
   "displayName": "Code Tour 2",
   "description": "Record and play back guided walkthroughs of your codebase in VS Code. Tour steps support markdown and embedded YouTube videos, and playback runs in a sidebar panel.",
   "publisher": "mehulgawde",
-  "version": "0.0.61",
+  "version": "0.0.62",
   "author": {
     "name": "Microsoft Corporation"
   },
