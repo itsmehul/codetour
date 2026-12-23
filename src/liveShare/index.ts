@@ -4,7 +4,7 @@
 import * as vsls from "vsls";
 
 export async function registerLiveShareModule() {
-  const vslsApi = await vsls.getApi(`mehulgawde.code-tour`);
+  const vslsApi = await vsls.getApi(`mehulgawde.code-tour-2`);
   if (!vslsApi) return;
 
   vslsApi.onDidChangeSession(e => {

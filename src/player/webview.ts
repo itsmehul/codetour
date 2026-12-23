@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { reaction } from "mobx";
+import { reaction, runInAction } from "mobx";
 import {
   commands,
   env,
@@ -15,12 +15,13 @@ import {
   workspace
 } from "vscode";
 import { EXTENSION_NAME } from "../constants";
-import { CodeTour, store } from "../store";
+import { saveTour } from "../recorder/commands";
+import { CodeTour, CodeTourStep, store } from "../store";
 import { progress } from "../store/storage";
 import { getStepLabel, getTourTitle, getWorkspaceUri } from "../utils";
 import { icon } from "./icons";
 import { escapeHtml, MarkdownHost, renderMarkdown } from "./markdown";
-import { CodeTourNode } from "./tree/nodes";
+import { CodeTourNode, CodeTourStepNode } from "./tree/nodes";
 
 export interface StepNavigationInfo {
   previousTour?: CodeTour;
@@ -48,6 +49,21 @@ interface TourSection {
 interface TourNoteState {
   tours: TourSection[];
   navigation?: StepNavigationInfo;
+  isRecording: boolean;
+
+  // The markdown to edit, when the current step is being edited.
+  editorText?: string;
+  focusEditor: boolean;
+}
+
+// The unsaved edits to a step's description. Saving a tour causes it to be
+// re-read from disk, so the step can't always be identified by reference.
+interface StepDraft {
+  tour: CodeTour;
+  step: CodeTourStep;
+  stepIndex: number;
+  originalText: string;
+  text: string;
 }
 
 const STEP_VIEW_ID = "codetour.step";
@@ -58,6 +74,16 @@ let renderRequest: {
   stepIndex: number;
   navigation: StepNavigationInfo;
 } | null = null;
+let draft: StepDraft | null = null;
+
+// Whether the step editor should be focused once it's displayed. The page can
+// be replaced before that happens, so this is set until it confirms the focus.
+let isEditorFocusPending = false;
+
+// The step that was just added, and is still being written for the first time.
+// Tours are re-read from disk when they're saved, so this isn't a reference.
+let newStep: { tourId: string; stepIndex: number; stepCount: number } | null =
+  null;
 let extensionContext: ExtensionContext | null = null;
 let youtubeRelayUrl: string | null = null;
 let isYoutubeRelayStarted = false;
@@ -161,6 +187,8 @@ export function initializeWebviewPlayer(context: ExtensionContext) {
       store.tours.map(tour => [tour.id, tour.title, tour.steps.length]),
       store.activeTour?.tour.id,
       store.activeTour?.step,
+      store.isRecording,
+      store.isEditing,
       store.progress.map(([id, steps]) => [id, steps.length])
     ],
     () => {
@@ -172,7 +200,132 @@ export function initializeWebviewPlayer(context: ExtensionContext) {
   context.subscriptions.push({ dispose: disposeReaction });
 }
 
+function locateDraft(): { tour: CodeTour; stepIndex: number } | null {
+  if (!draft) {
+    return null;
+  }
+
+  const { step, originalText } = draft;
+  const tour = findTour(draft.tour.id) || draft.tour;
+  let stepIndex = tour.steps.indexOf(step);
+  if (stepIndex === -1) {
+    stepIndex =
+      tour.steps[draft.stepIndex]?.description === originalText
+        ? draft.stepIndex
+        : tour.steps.findIndex(item => item.description === originalText);
+  }
+  return stepIndex === -1 ? null : { tour, stepIndex };
+}
+
+function updateDraft(tourId: string, stepIndex: number, text: string) {
+  const location = locateDraft();
+  if (
+    draft &&
+    location?.tour.id === tourId &&
+    location.stepIndex === stepIndex
+  ) {
+    draft.text = text;
+    return;
+  }
+
+  commitDraft();
+  const tour = findTour(tourId);
+  const step = tour?.steps[stepIndex];
+  if (tour && step) {
+    const originalText = step.description;
+    draft = { tour, step, stepIndex, originalText, text };
+  }
+}
+
+// Marks the current step as new, so that canceling its editor removes it
+export function trackNewStep() {
+  const { tour, step } = store.activeTour!;
+  newStep = {
+    tourId: tour.id,
+    stepIndex: step,
+    stepCount: tour.steps.length
+  };
+}
+
+function isEditingNewStep() {
+  const activeTour = store.activeTour;
+  return Boolean(
+    newStep &&
+      activeTour &&
+      store.isRecording &&
+      store.isEditing &&
+      activeTour.tour.id === newStep.tourId &&
+      activeTour.step === newStep.stepIndex &&
+      activeTour.tour.steps.length === newStep.stepCount &&
+      !activeTour.tour.steps[activeTour.step].description
+  );
+}
+
+function cancelEdit() {
+  discardDraft();
+  if (!isEditingNewStep()) {
+    store.isEditing = false;
+    return;
+  }
+
+  newStep = null;
+  const activeTour = store.activeTour!;
+  const { tour, step } = activeTour;
+  runInAction(() => {
+    tour.steps.splice(step, 1);
+    activeTour.step = Math.max(step - 1, tour.steps.length > 0 ? 0 : -1);
+    store.isEditing = false;
+  });
+  saveTour(tour).catch(error =>
+    window.showErrorMessage(`Unable to remove the tour step: ${error}`)
+  );
+}
+
+export function focusStepEditor() {
+  isEditorFocusPending = true;
+}
+
+export function discardDraft() {
+  draft = null;
+}
+
+// Saves any edits that were made to a step, so that
+// they aren't lost when the user navigates away from it.
+function commitDraft() {
+  const location = locateDraft();
+  const text = draft?.text;
+  draft = null;
+
+  if (!location || text === undefined) {
+    return;
+  }
+
+  const { tour, stepIndex } = location;
+  const step = tour.steps[stepIndex];
+  if (step.description === text) {
+    return;
+  }
+
+  step.description = text;
+  saveTour(tour).catch(error =>
+    window.showErrorMessage(`Unable to save the tour step: ${error}`)
+  );
+}
+
+function isDraftVisible() {
+  const location = locateDraft();
+  return Boolean(
+    location &&
+      store.isRecording &&
+      store.isEditing &&
+      store.activeTour?.tour.id === location.tour.id &&
+      store.activeTour.step === location.stepIndex
+  );
+}
+
 export function disposeWebviewPlayer() {
+  commitDraft();
+  isEditorFocusPending = false;
   renderRequest = null;
   if (stepView) {
     paintStep(stepView);
@@ -199,15 +352,63 @@ interface TourAction extends QuickPickItem {
   command: string;
 }
 
-// The tour tree is only displayed while recording, so this
-// provides access to its context menu when it isn't visible.
+async function showStepActions() {
+  if (!store.activeTour) {
+    return;
+  }
+
+  const { tour, step: stepIndex } = store.activeTour;
+  const step = tour.steps[stepIndex];
+  if (!step) {
+    return;
+  }
+
+  const actions: TourAction[] = [];
+  if (stepIndex > 0) {
+    actions.push({
+      label: "$(arrow-up) Move Up",
+      command: "moveTourStepBack"
+    });
+  }
+  if (stepIndex < tour.steps.length - 1) {
+    actions.push({
+      label: "$(arrow-down) Move Down",
+      command: "moveTourStepForward"
+    });
+  }
+  actions.push(
+    { label: "Change Title", command: "changeTourStepTitle" },
+    { label: "Change Icon", command: "changeTourStepIcon" }
+  );
+  if (step.file) {
+    actions.push({ label: "Change Line", command: "changeTourStepLine" });
+  }
+  actions.push(
+    { label: "$(add) Add Tour Step", command: "addContentStep" },
+    { label: "$(trash) Delete Step", command: "deleteTourStep" }
+  );
+
+  const action = await window.showQuickPick(actions, {
+    placeHolder: getStepLabel(tour, stepIndex)
+  });
+  if (action) {
+    commands.executeCommand(
+      `${EXTENSION_NAME}.${action.command}`,
+      new CodeTourStepNode(tour, stepIndex)
+    );
+  }
+}
+
+// The tour tree is hidden by default, so this provides
+// access to its context menu when it isn't visible.
 async function showTourActions(tourId: string) {
-  const tour = getTours().find(item => item.id === tourId);
+  const tour = findTour(tourId);
   if (!tour || !extensionContext) {
     return;
   }
 
   const isActive = store.activeTour?.tour.id === tour.id;
+  const isRecording = isActive && store.isRecording;
   const actions: TourAction[] = [
     isActive
       ? { label: "$(primitive-square) End Tour", command: "endTour" }
@@ -217,7 +418,12 @@ async function showTourActions(tourId: string) {
   // Tours that were opened from a URL can't be saved
   if (!/^https?:/.test(tour.id)) {
     actions.push(
-      { label: "$(edit) Edit Tour", command: "editTour" },
+      ...(isRecording
+        ? [
+            { label: "$(add) Add Tour Step", command: "addContentStep" },
+            { label: "$(preview) Preview Tour", command: "previewTour" }
+          ]
+        : [{ label: "$(edit) Edit Tour", command: "editTour" }]),
       { label: "Change Title", command: "changeTourTitle" },
       { label: "Change Description", command: "changeTourDescription" },
       { label: "Change Git Ref", command: "changeTourRef" },
@@ -238,8 +444,8 @@ async function showTourActions(tourId: string) {
     return;
   }
 
-  if (action.command === "endTour") {
-    commands.executeCommand(`${EXTENSION_NAME}.endTour`);
+  if (action.command === "endTour" || action.command === "addContentStep") {
+    commands.executeCommand(`${EXTENSION_NAME}.${action.command}`);
   } else {
     commands.executeCommand(
       `${EXTENSION_NAME}.${action.command}`,
@@ -288,7 +494,37 @@ function bindWebview(webview: Webview) {
           );
         }
         break;
+      case "draft":
+        updateDraft(message.tourId, message.stepIndex, message.text);
+        break;
+      case "editorFocused":
+        isEditorFocusPending = false;
+        break;
+      case "saveStep":
+        discardDraft();
+        commands.executeCommand(
+          `${EXTENSION_NAME}.saveTourStep`,
+          message.text
+        );
+        break;
+      case "cancelEdit":
+        cancelEdit();
+        break;
+      case "editStep":
+        store.isEditing = true;
+        break;
+      case "stepActions":
+        commitDraft();
+        showStepActions();
+        break;
+      case "addStep":
+        commands.executeCommand(`${EXTENSION_NAME}.addContentStep`);
+        break;
+      case "previewTour":
+        commands.executeCommand(`${EXTENSION_NAME}.previewTour`);
+        break;
       case "tourActions":
+        commitDraft();
         showTourActions(message.tourId);
         break;
       case "runTerminal":
@@ -321,13 +557,36 @@ function bindWebview(webview: Webview) {
 }
 
 function paintStep(view: WebviewView) {
-  view.title = "Code Tour";
+  view.title = "Code Tour 2";
+  if (!isDraftVisible()) {
+    commitDraft();
+  }
+  if (!store.isRecording || !store.isEditing) {
+    isEditorFocusPending = false;
+  }
+  if (!isEditingNewStep()) {
+    newStep = null;
+  }
+
   const webview = view.webview;
   const activeTour = renderRequest?.tour || store.activeTour?.tour || null;
   const stepIndex = renderRequest?.stepIndex ?? store.activeTour?.step ?? -1;
+  const step = activeTour?.steps[stepIndex];
+  const isDraftStep =
+    draft !== null &&
+    locateDraft()?.stepIndex === stepIndex &&
+    activeTour?.id === draft.tour.id;
   const state: TourNoteState = {
     tours: buildTourSections(activeTour, stepIndex, webview),
-    navigation: renderRequest?.navigation
+    navigation: renderRequest?.navigation,
+    isRecording: store.isRecording,
+    editorText:
+      store.isRecording && store.isEditing && step
+        ? isDraftStep
+          ? draft!.text
+          : step.description || ""
+        : undefined,
+    focusEditor: isEditorFocusPending
   };
   webview.html = getHtml(state, webview.cspSource);
 }
@@ -348,6 +607,12 @@ function getTours(): CodeTour[] {
     tours.unshift(activeTour);
   }
   return tours;
+}
+
+function findTour(id: string): CodeTour | undefined {
+  return store.activeTour?.tour.id === id
+    ? store.activeTour.tour
+    : getTours().find(tour => tour.id === id);
 }
 
 function buildTourSections(
@@ -386,7 +651,7 @@ function revealStepView(attempt = 0) {
   }
   if (stepView) {
     paintStep(stepView);
-    stepView.show?.(true);
+    stepView.show?.(!isEditorFocusPending);
     return;
   }
   void commands.executeCommand(`${STEP_VIEW_ID}.focus`);
@@ -428,7 +693,7 @@ function navButton(
   const data = tour ? ` data-tour="${escapeHtml(tour.title)}"` : "";
   const text = `<span class="nav-label">${escapeHtml(label)}</span>`;
   const content = isForward
-    ? `${text}${icon(action === "finish" && !tour ? "check" : "arrow_forward")}`
+    ? `${text}${icon((action === "finish" && !tour) || action === "previewTour" ? "check" : "arrow_forward")}`
     : `${icon("arrow_back")}${text}`;
   return `<button type="button" class="nav" title="${escapeHtml(label)}" data-action="${action}"${data}>${content}</button>`;
 }
@@ -436,7 +701,8 @@ function navButton(
 function wizardNav(
   count: number,
   index: number,
-  { previousTour, nextTour }: StepNavigationInfo
+  { previousTour, nextTour }: StepNavigationInfo,
+  isRecording: boolean
 ): string {
   let previous = "<span></span>";
   if (index > 0) {
@@ -449,6 +715,8 @@ function wizardNav(
   let next: string;
   if (index < count - 1) {
     next = navButton("next", "Next", true);
+  } else if (isRecording) {
+    next = navButton("previewTour", "Finish Editing", true);
   } else if (nextTour) {
     const label = `Next Tour (${getTourTitle(nextTour)})`;
     next = navButton("finish", label, true, nextTour);
@@ -463,6 +731,26 @@ function stepAttrs(tour: TourSection, index: number): string {
   return tour.active
     ? `data-action="openStep" data-step="${index}"`
     : `data-action="startTour" data-tour="${escapeHtml(tour.title)}" data-step="${index + 1}"`;
+}
+
+// Displays the current step while its tour is being recorded, which only
+// differs from the player in that the description can be edited in place.
+function recordedStep(
+  tour: TourSection,
+  step: TourStepNote,
+  description: string,
+  editorText?: string
+): string {
+  const isEditing = editorText !== undefined;
+  const title = `<div class="step-title">${escapeHtml(step.title)}</div>`;
+  // The parser drops a textarea's first newline, so add one for it to drop
+  const body = isEditing
+    ? `<textarea class="step-editor" aria-label="Step description" placeholder="Describe this step using markdown..." spellcheck="true">\n${escapeHtml(editorText!)}</textarea>`
+    : description || '<p class="empty">This step has no description.</p>';
+  const buttons = isEditing
+    ? `<button type="button" class="button" data-action="saveStep">Save Step</button><button type="button" class="button is-secondary" data-action="cancelEdit">Cancel</button>`
+    : `<button type="button" class="button" data-action="editStep">Edit Step</button>`;
+  return `<section class="step-block is-active is-recording" data-tour-id="${escapeHtml(tour.id)}" data-step-index="${step.index}">${title}${body}<div class="step-tools">${buttons}<button type="button" class="tour-actions" title="Step Actions..." aria-label="Step Actions" data-action="stepActions">${icon("more_horiz")}</button></div></section>`;
 }
 
 function getHtml(state: TourNoteState, cspSource: string): string {
@@ -491,9 +779,15 @@ function getHtml(state: TourNoteState, cspSource: string): string {
     const nav = wizardNav(
       activeTour.steps.length,
       activeStep.index,
-      state.navigation || {}
+      state.navigation || {},
+      state.isRecording
     );
-    reading = `<div class="reading-body"><div class="steps"><section class="step-block is-active" ${stepAttrs(activeTour, activeStep.index)}><div class="step-title">${escapeHtml(activeStep.title)}</div>${description}</section></div></div>${nav}`;
+    const section = state.isRecording
+      ? recordedStep(activeTour, activeStep, description, state.editorText)
+      : `<section class="step-block is-active" ${stepAttrs(activeTour, activeStep.index)}><div class="step-title">${escapeHtml(activeStep.title)}</div>${description}</section>`;
+    reading = `<div class="reading-body"><div class="steps">${section}</div></div>${nav}`;
+  } else if (activeTour && state.isRecording) {
+    reading = `<div class="reading-body"><p class="empty">Open a file and click the + next to a line of code to add a step, or add one that isn't tied to a file.</p><div class="step-tools"><button type="button" class="button" data-action="addStep">Add Tour Step</button></div></div>`;
   } else {
     const message = activeTour
       ? "This tour has no steps."
@@ -724,6 +1018,55 @@ function getHtml(state: TourNoteState, cspSource: string): string {
   }
   .steps { display: flex; flex-direction: column; gap: 24px; }
   .step-block { cursor: pointer; }
+  .step-block.is-recording {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    cursor: auto;
+  }
+  html.panel .steps { min-height: 100%; }
+  .step-editor {
+    flex: 1;
+    width: 100%;
+    min-height: 120px;
+    padding: 10px 12px;
+    resize: none;
+    border: 1px solid var(--vscode-input-border, var(--line));
+    border-radius: 8px;
+    background: var(--vscode-input-background, var(--soft));
+    color: var(--vscode-input-foreground, var(--text));
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .step-editor::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted)); }
+  .step-editor:focus {
+    outline: 1px solid var(--vscode-focusBorder, currentColor);
+    outline-offset: -1px;
+  }
+  .step-tools {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .step-tools .tour-actions { margin-left: auto; }
+  .button {
+    min-height: 26px;
+    padding: 3px 12px;
+    border-radius: 6px;
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    font-size: 12.5px;
+    line-height: 1.2;
+  }
+  .button:hover { background: var(--vscode-button-hoverBackground); }
+  .button.is-secondary {
+    background: var(--vscode-button-secondaryBackground, transparent);
+    color: var(--vscode-button-secondaryForeground, var(--text));
+  }
+  .button.is-secondary:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-list-hoverBackground)); }
   .step-block + .step-block {
     padding-top: 20px;
     border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
@@ -961,12 +1304,18 @@ function getHtml(state: TourNoteState, cspSource: string): string {
   <div class="panel-shell"><nav class="rail" aria-label="Tours">${rail}</nav><section class="reading">${reading}</section></div>
   <script>
     const vscode = acquireVsCodeApi();
+    const updateState = change => vscode.setState({ ...vscode.getState(), ...change });
+    const editor = document.querySelector(".step-editor");
+    const recordedStep = document.querySelector(".is-recording");
+    const stepKey = recordedStep && recordedStep.dataset.tourId + "#" + recordedStep.dataset.stepIndex;
     document.addEventListener("click", event => {
       const target = event.target.closest("[data-action]");
       if (!target || target.disabled) return;
       if (target.tagName === "A" || target.closest("summary")) event.preventDefault();
       const action = target.getAttribute("data-action");
       const payload = { type: action };
+      if (action === "saveStep") payload.text = editor.value;
+      if (action === "editStep") updateState({ editor: { key: stepKey } });
       if (action === "goToStep" || action === "openStep") payload.stepNumber = Number(target.getAttribute("data-step"));
       if (action === "previousTour") payload.tourTitle = target.getAttribute("data-tour");
       if (action === "finish") payload.nextTourTitle = target.getAttribute("data-tour") || undefined;
@@ -1005,9 +1354,61 @@ function getHtml(state: TourNoteState, cspSource: string): string {
       group.addEventListener("toggle", () => {
         if (group.open) openTours.add(id);
         else openTours.delete(id);
-        vscode.setState({ openTours: [...openTours] });
+        updateState({ openTours: [...openTours] });
       });
     });
+    if (editor) {
+      // The page can also be replaced while a step is being
+      // edited, so restore the cursor if the editor had focus.
+      const previous = (vscode.getState() || {}).editor;
+      if (${state.focusEditor}) {
+        const confirmFocus = () => vscode.postMessage({ type: "editorFocused" });
+        window.addEventListener("focus", () => editor.focus(), { once: true });
+        editor.addEventListener("focus", confirmFocus, { once: true });
+        editor.focus();
+      }
+      if (previous && previous.key === stepKey) {
+        editor.focus();
+        const end = editor.value.length;
+        editor.setSelectionRange(previous.start ?? end, previous.end ?? end);
+        editor.scrollTop = previous.scrollTop ?? editor.scrollHeight;
+      }
+      const trackCursor = () => {
+        if (document.activeElement !== editor) return;
+        updateState({
+          editor: {
+            key: stepKey,
+            start: editor.selectionStart,
+            end: editor.selectionEnd,
+            scrollTop: editor.scrollTop
+          }
+        });
+      };
+      ["focus", "input", "keyup", "mouseup", "scroll"].forEach(name => editor.addEventListener(name, trackCursor));
+      // Replacing the page also blurs the editor, but unlike when the
+      // user moves the focus, this timer is destroyed along with it.
+      editor.addEventListener("blur", () => setTimeout(() => {
+        if (!document.hasFocus() || document.activeElement !== editor) updateState({ editor: undefined });
+      }, 250));
+      editor.addEventListener("input", () => vscode.postMessage({
+        type: "draft",
+        tourId: recordedStep.dataset.tourId,
+        stepIndex: Number(recordedStep.dataset.stepIndex),
+        text: editor.value
+      }));
+      editor.addEventListener("keydown", event => {
+        if (!event.metaKey && !event.ctrlKey) return;
+        if (event.key === "s" || event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          vscode.postMessage({ type: "saveStep", text: editor.value });
+        } else if (event.key.startsWith("Arrow")) {
+          // VS Code would otherwise run the tour navigation
+          // keybindings, as opposed to moving the cursor.
+          event.stopPropagation();
+        }
+      });
+    }
     document.querySelector(".rail-step.is-active")?.scrollIntoView({ block: "nearest" });
   </script>
 </body>

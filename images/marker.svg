@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <g fill="#FFFFF0" stroke="#FFFFF0" stroke-linecap="round">
-    <circle cx="8.2" cy="6.8" r="2.2"/>
-    <circle cx="15.8" cy="17.2" r="2.2"/>
-    <path d="M9.7 8.6 L14.3 15.4" fill="none" stroke-width="1.8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="378 378 1176 1176" role="img" aria-label="Code Tour marker">
+  <g fill="none" stroke="#fff" stroke-width="90" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M713 853 510 1058 725 1273A96.6 96.6 0 0 0 861 1273L898.5 1235.5A87 87 0 0 1 960 1210H1070A74 74 0 0 0 1070 1062H862A74 74 0 0 1 862 914H900"/>
+    <path d="M1080 816H1138A101 101 0 0 1 1210 846L1422 1058 1218 1264"/>
   </g>
+  <path fill="#02d3c4" fill-rule="evenodd" d="M966 595A169.5 169.5 0 0 1 1135.5 765C1135.5 845 1062 950 980 1050Q975 1056 966 1056T952 1050C870 950 796.5 845 796.5 765A169.5 169.5 0 0 1 966 595ZM966 699A65.5 65.5 0 1 0 966 830A65.5 65.5 0 1 0 966 699Z"/>
 </svg>

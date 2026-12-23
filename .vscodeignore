@@ -11,3 +11,4 @@ webpack.config.js
 .git/**
 .github/**
 **/*.svg
+images/gifs/**

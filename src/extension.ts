@@ -76,7 +76,7 @@ class URIHandler implements vscode.UriHandler {
 
 export async function activate(context: vscode.ExtensionContext) {
   registerPlayerModule(context);
-  registerRecorderModule();
+  registerRecorderModule(context);
   registerLiveShareModule();
 
   const uriHandler = new URIHandler();

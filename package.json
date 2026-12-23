@@ -1,9 +1,9 @@
 {
-  "name": "code-tour",
-  "displayName": "Code Tour",
-  "description": "VS Code extension that allows you to record and playback guided tours of codebases, directly within the editor",
+  "name": "code-tour-2",
+  "displayName": "Code Tour 2",
+  "description": "Record and play back guided walkthroughs of your codebase in VS Code. Tour steps support markdown and embedded YouTube videos, and playback runs in a sidebar panel.",
   "publisher": "mehulgawde",
-  "version": "0.0.59",
+  "version": "0.0.61",
   "author": {
     "name": "Microsoft Corporation"
   },
@@ -204,11 +204,6 @@
         "category": "CodeTour"
       },
       {
-        "command": "codetour.saveTourStep",
-        "title": "Save Step",
-        "enablement": "!commentIsEmpty"
-      },
-      {
         "command": "codetour.showMarkers",
         "title": "Show Tour Markers",
         "category": "CodeTour",
@@ -337,10 +332,6 @@
           "when": "false"
         },
         {
-          "command": "codetour.saveTourStep",
-          "when": "false"
-        },
-        {
           "command": "codetour.showMarkers",
           "when": "false"
         },
@@ -355,29 +346,9 @@
       ],
       "comments/commentThread/title": [
         {
-          "command": "codetour.previousTourStep",
-          "group": "inline@1",
-          "when": "commentController == codetour && commentThread =~ /hasPrevious/"
-        },
-        {
-          "command": "codetour.nextTourStep",
-          "group": "inline@2",
-          "when": "commentController == codetour && commentThread =~ /hasNext/"
-        },
-        {
           "command": "codetour.endTour",
-          "group": "inline@3",
+          "group": "inline@1",
           "when": "commentController == codetour"
-        },
-        {
-          "command": "codetour.editTour",
-          "group": "inline@4",
-          "when": "commentController == codetour && !codetour:isEditing && codetour:canEditTour"
-        },
-        {
-          "command": "codetour.previewTour",
-          "group": "inline@4",
-          "when": "commentController == codetour && codetour:isEditing && !commentThreadIsEmpty"
         }
       ],
       "comments/commentThread/context": [
@@ -387,64 +358,40 @@
           "when": "commentController == codetour && commentThreadIsEmpty"
         }
       ],
-      "comments/comment/title": [
-        {
-          "command": "codetour.moveTourStepBack",
-          "group": "move@1",
-          "when": "commentController == codetour && codetour:canEditTour && commentThread =~ /hasPrevious/"
-        },
-        {
-          "command": "codetour.moveTourStepForward",
-          "group": "move@2",
-          "when": "commentController == codetour && codetour:canEditTour && commentThread =~ /hasNext/"
-        },
-        {
-          "command": "codetour.changeTourStepLine",
-          "group": "mutate@1",
-          "when": "commentController == codetour && codetour:canEditTour"
-        },
-        {
-          "command": "codetour.deleteTourStep",
-          "group": "mutate@2",
-          "when": "commentController == codetour && codetour:canEditTour"
-        }
-      ],
-      "comments/comment/context": [
-        {
-          "command": "codetour.saveTourStep",
-          "group": "inline@2",
-          "when": "commentController == codetour && codetour:recording"
-        }
-      ],
       "view/title": [
         {
           "command": "codetour.editTour",
-          "when": "view == codetour.step && codetour:inTour && codetour:canEditTour",
+          "when": "view == codetour.step && codetour:inTour && codetour:canEditTour && !codetour:recording",
+          "group": "navigation@0"
+        },
+        {
+          "command": "codetour.previewTour",
+          "when": "view == codetour.step && codetour:inTour && codetour:recording",
           "group": "navigation@0"
         },
         {
           "command": "codetour.endTour",
-          "when": "view =~ /^codetour\\.(tours|step)$/ && codetour:inTour",
+          "when": "view =~ /^codetour\\.(tree|step)$/ && codetour:inTour",
           "group": "navigation@0"
         },
         {
           "command": "codetour.hideMarkers",
-          "when": "view =~ /^codetour\\.(tours|step)$/ && codetour:showingMarkers",
+          "when": "view =~ /^codetour\\.(tree|step)$/ && codetour:showingMarkers",
           "group": "navigation@1"
         },
         {
           "command": "codetour.showMarkers",
-          "when": "view =~ /^codetour\\.(tours|step)$/ && !codetour:showingMarkers",
+          "when": "view =~ /^codetour\\.(tree|step)$/ && !codetour:showingMarkers",
           "group": "navigation@1"
         },
         {
           "command": "codetour.openTourFile",
-          "when": "view =~ /^codetour\\.(tours|step)$/",
+          "when": "view =~ /^codetour\\.(tree|step)$/",
           "group": "navigation@2"
         },
         {
           "command": "codetour.recordTour",
-          "when": "view =~ /^codetour\\.(tours|step)$/",
+          "when": "view =~ /^codetour\\.(tree|step)$/",
           "group": "navigation@3"
         }
       ],
@@ -598,7 +545,7 @@
       "panel": [
         {
           "id": "codetour",
-          "title": "Code Tour",
+          "title": "Code Tour 2",
           "icon": "images/activity.svg"
         }
       ]
@@ -607,20 +554,21 @@
       "codetour": [
         {
           "id": "codetour.step",
-          "name": "Code Tour",
+          "name": "Code Tour 2",
           "type": "webview",
-          "when": "(workspaceFolderCount != 0 || codetour:inTour) && !codetour:recording"
+          "when": "workspaceFolderCount != 0 || codetour:inTour"
         },
         {
-          "id": "codetour.tours",
+          "id": "codetour.tree",
           "name": "Tours",
+          "visibility": "hidden",
           "when": "codetour:recording"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "codetour.tours",
+        "view": "codetour.tree",
         "contents": "In order to create a guided walkthrough, you can begin recording a tour for the currently opened workspace ([Learn More](https://github.com/vsls-contrib/codetour#recording-tours)).\n\n[Record Tour](command:codetour.recordTour)\n\nYou can also open tours that were shared with you by others ([Learn More](https://github.com/vsls-contrib/codetour#opening-tours)).\n\n[Open Tour File](command:codetour.openTourFile)\n\n[Open Tour URL](command:codetour.openTourUrl)"
       }
     ],

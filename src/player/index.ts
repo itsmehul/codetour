@@ -4,15 +4,9 @@
 import { reaction } from "mobx";
 import {
   commands,
-  Comment,
-  CommentAuthorInformation,
   CommentController,
-  CommentMode,
   comments,
-  CommentThread,
-  CommentThreadCollapsibleState,
   ExtensionContext,
-  MarkdownString,
   Range,
   Selection,
   TextDocument,
@@ -24,7 +18,7 @@ import {
   window,
   workspace
 } from "vscode";
-import { EXTENSION_NAME, extensionIcon, initializeIcons } from "../constants";
+import { EXTENSION_NAME, initializeIcons } from "../constants";
 import { CodeTour, store } from "../store";
 import { initializeStorage } from "../store/storage";
 import {
@@ -50,8 +44,6 @@ import {
 
 const CONTROLLER_ID = "codetour";
 const CONTROLLER_LABEL = "CodeTour";
-
-let id = 0;
 
 const SHELL_SCRIPT_PATTERN = /^>>\s+(?<script>.*)$/gm;
 
@@ -118,29 +110,6 @@ export function generatePreviewContent(content: string) {
     });
 }
 
-export class CodeTourComment implements Comment {
-  public id: string = (++id).toString();
-  public contextValue: string = "";
-  public author: CommentAuthorInformation = {
-    name: CONTROLLER_LABEL,
-    iconPath: extensionIcon("icon-small.png")
-  };
-  public body: MarkdownString;
-
-  constructor(
-    content: string,
-    public label: string = "",
-    public parent: CommentThread,
-    public mode: CommentMode
-  ) {
-    const body =
-      mode === CommentMode.Preview ? generatePreviewContent(content) : content;
-
-    this.body = new MarkdownString(body, true);
-    this.body.isTrusted = true;
-  }
-}
-
 let controller: CommentController | null;
 let stepHighlight: TextEditorDecorationType | null = null;
 let stepLocation: { uri: Uri; range: Range; selection: Selection } | null = null;
@@ -151,14 +120,10 @@ function clearStepHighlight() {
 }
 
 export async function focusPlayer() {
-  if (store.activeTour?.thread) {
-    showDocument(store.activeTour.thread.uri, store.activeTour.thread.range!);
-  } else if (stepLocation) {
+  if (stepLocation) {
     await showDocument(stepLocation.uri, stepLocation.range, stepLocation.selection);
   }
-  if (!store.isRecording) {
-    focusWebviewPlayer();
-  }
+  focusWebviewPlayer();
 }
 
 export async function startPlayer() {
@@ -185,11 +150,6 @@ export async function startPlayer() {
 }
 
 export async function stopPlayer() {
-  if (store.activeTour?.thread) {
-    store.activeTour!.thread.dispose();
-    store.activeTour!.thread = null;
-  }
-
   if (controller) {
     controller.dispose();
     controller = null;
@@ -254,18 +214,22 @@ function getNextTour(): CodeTour | undefined {
 }
 
 async function renderCurrentStep() {
-  if (store.activeTour!.thread) {
-    store.activeTour!.thread.dispose();
-    store.activeTour!.thread = null;
-  }
-
   const currentTour = store.activeTour!.tour;
   const currentStep = store.activeTour!.step;
 
   const step = currentTour!.steps[currentStep];
   if (!step) {
+    clearStepHighlight();
+    stepLocation = null;
+    disposeWebviewPlayer();
     return;
   }
+
+  // Rendering is asynchronous, so the tour could end or move to another step
+  // before it finishes. Rendering anyway would bring back a stale step.
+  const isCurrent = () =>
+    store.activeTour?.tour === currentTour &&
+    store.activeTour.step === currentStep;
 
   const workspaceRoot = store.activeTour?.workspaceRoot;
   const uri = await getStepFileUri(step, workspaceRoot, currentTour.ref);
@@ -294,24 +258,15 @@ async function renderCurrentStep() {
     line = 2000;
   }
 
-  const range = new Range(line!, 0, line!, 0);
-  let label = `Step #${currentStep + 1} of ${currentTour!.steps.length}`;
-
-  if (currentTour.title) {
-    const title = getTourTitle(currentTour);
-    label += ` (${title})`;
+  if (!isCurrent()) {
+    return;
   }
 
-  let hasPreviousStep = currentStep > 0;
-  const hasNextStep = currentStep < currentTour.steps.length - 1;
+  const range = new Range(line!, 0, line!, 0);
   const isFinalStep = currentStep === currentTour.steps.length - 1;
 
-  const previousTour = !hasPreviousStep ? getPreviousTour() : undefined;
+  const previousTour = currentStep === 0 ? getPreviousTour() : undefined;
   const nextTour = isFinalStep ? getNextTour() : undefined;
-
-  if (previousTour) {
-    hasPreviousStep = true;
-  }
 
   let selection: Selection;
   if (step.selection) {
@@ -329,54 +284,25 @@ async function renderCurrentStep() {
   }
 
   const editor = await showDocument(uri, range, selection);
+  if (!isCurrent()) {
+    return;
+  }
+
   stepLocation = { uri, range, selection };
 
   clearStepHighlight();
 
-  if (store.isRecording) {
-    // The player isn't visible while recording, so the
-    // step is always displayed as an editable comment.
-    disposeWebviewPlayer();
-    const thread = controller!.createCommentThread(uri, range, []);
-    thread.canReply = false;
-    thread.label = label;
-    thread.comments = [
-      new CodeTourComment(
-        step.description,
-        step.title || label,
-        thread,
-        store.isEditing ? CommentMode.Editing : CommentMode.Preview
-      )
-    ];
-    store.activeTour!.thread = thread;
-  } else {
-    stepHighlight = window.createTextEditorDecorationType({
-      isWholeLine: true,
-      backgroundColor: new ThemeColor("editor.wordHighlightBackground"),
-      overviewRulerColor: new ThemeColor("textLink.foreground"),
-      overviewRulerLane: OverviewRulerLane.Center
-    });
-    editor.setDecorations(
-      stepHighlight,
-      [step.selection ? new Range(selection.start, selection.end) : range]
-    );
+  stepHighlight = window.createTextEditorDecorationType({
+    isWholeLine: true,
+    backgroundColor: new ThemeColor("editor.wordHighlightBackground"),
+    overviewRulerColor: new ThemeColor("textLink.foreground"),
+    overviewRulerLane: OverviewRulerLane.Center
+  });
+  editor.setDecorations(stepHighlight, [
+    step.selection ? new Range(selection.start, selection.end) : range
+  ]);
 
-    renderWebviewStep(currentTour, currentStep, { previousTour, nextTour });
-  }
-
-  if (store.activeTour?.thread) {
-    const contextValues = [];
-    if (hasPreviousStep) {
-      contextValues.push("hasPrevious");
-    }
-    if (hasNextStep) {
-      contextValues.push("hasNext");
-    }
-    store.activeTour.thread.canReply = false;
-    store.activeTour.thread.contextValue = contextValues.join(".");
-    store.activeTour.thread.collapsibleState =
-      CommentThreadCollapsibleState.Expanded;
-  }
+  renderWebviewStep(currentTour, currentStep, { previousTour, nextTour });
 
   if (step.directory) {
     const directoryUri = getFileUri(step.directory, workspaceRoot);

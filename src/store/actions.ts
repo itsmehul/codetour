@@ -59,7 +59,6 @@ export function startCodeTour(
     tour,
     step,
     workspaceRoot,
-    thread: null,
     tours
   };
 

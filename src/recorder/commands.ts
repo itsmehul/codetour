@@ -7,8 +7,8 @@ import * as vscode from "vscode";
 import { workspace } from "vscode";
 import { EXTENSION_NAME, FS_SCHEME_CONTENT } from "../constants";
 import { api, RefType } from "../git";
-import { CodeTourComment } from "../player";
 import { CodeTourNode, CodeTourStepNode } from "../player/tree/nodes";
+import { discardDraft, focusStepEditor, trackNewStep } from "../player/webview";
 import { CodeTour, CodeTourStep, store } from "../store";
 import {
   EDITING_KEY,
@@ -291,25 +291,27 @@ export function registerRecorderCommands() {
         return;
       }
 
-      let stepNumber;
-      if (node) {
-        stepNumber = node.stepNumber + 1;
-        store.activeTour!.step = stepNumber;
-      } else {
-        stepNumber = ++store.activeTour!.step;
-      }
-
       const tour = store.activeTour!.tour;
 
-      tour.steps.splice(stepNumber, 0, {
-        title,
-        description: ""
-      });
+      // The enclosing action ended once the title was prompted for, so batch
+      // these to prevent the wrong step from being rendered in between them.
+      runInAction(() => {
+        const stepNumber = node
+          ? node.stepNumber + 1
+          : store.activeTour!.step + 1;
+        store.activeTour!.step = stepNumber;
 
-      if (!store.isEditing) {
-        store.isEditing = true;
-        vscode.commands.executeCommand("setContext", EDITING_KEY, false);
-      }
+        tour.steps.splice(stepNumber, 0, {
+          title,
+          description: ""
+        });
+
+        if (!store.isEditing) {
+          store.isEditing = true;
+          vscode.commands.executeCommand("setContext", EDITING_KEY, false);
+        }
+        trackNewStep();
+      });
 
       saveTour(tour);
     })
@@ -333,6 +335,7 @@ export function registerRecorderCommands() {
         store.isEditing = true;
         vscode.commands.executeCommand("setContext", EDITING_KEY, false);
       }
+      trackNewStep();
 
       saveTour(tour);
     })
@@ -357,6 +360,7 @@ export function registerRecorderCommands() {
         store.isEditing = true;
         vscode.commands.executeCommand("setContext", EDITING_KEY, false);
       }
+      trackNewStep();
 
       saveTour(tour);
     })
@@ -365,21 +369,15 @@ export function registerRecorderCommands() {
   vscode.commands.registerCommand(
     `${EXTENSION_NAME}.addTourStep`,
     action(async (reply: vscode.CommentReply) => {
-      if (store.activeTour!.thread) {
-        store.activeTour!.thread.dispose();
-      }
-
-      store.activeTour!.thread = reply.thread;
-
       const tour = store.activeTour!.tour;
-      const thread = store.activeTour!.thread;
+      const thread = reply.thread;
 
       const workspaceRoot = getActiveWorkspacePath();
-      const file = getRelativePath(workspaceRoot, thread!.uri.path);
+      const file = getRelativePath(workspaceRoot, thread.uri.path);
 
       const step: CodeTourStep = {
         file,
-        description: reply.text
+        description: reply.text.trim()
       };
 
       const mode = vscode.workspace
@@ -424,31 +422,17 @@ export function registerRecorderCommands() {
 
       tour.steps.splice(stepNumber, 0, step);
 
-      store.isEditing = false;
-      vscode.commands.executeCommand("setContext", EDITING_KEY, false);
+      // The step is written in the panel, just like when editing it
+      store.isEditing = true;
+      vscode.commands.executeCommand("setContext", EDITING_KEY, true);
+      focusStepEditor();
+      trackNewStep();
 
       saveTour(tour);
 
-      let label = `Step #${stepNumber + 1} of ${tour.steps.length}`;
-
-      const contextValues = [];
-      if (tour.steps.length > 1) {
-        contextValues.push("hasPrevious");
-      }
-
-      if (stepNumber < tour.steps.length - 1) {
-        contextValues.push("hasNext");
-      }
-
-      thread!.contextValue = contextValues.join(".");
-      thread!.comments = [
-        new CodeTourComment(
-          reply.text,
-          label,
-          thread!,
-          vscode.CommentMode.Preview
-        )
-      ];
+      // This comment was only needed in order to pick
+      // the step's line, since the panel displays it now.
+      thread.dispose();
     })
   );
 
@@ -538,19 +522,14 @@ export function registerRecorderCommands() {
 
   vscode.commands.registerCommand(
     `${EXTENSION_NAME}.saveTourStep`,
-    async (comment: CodeTourComment) => {
-      if (!comment.parent) {
+    async (description: string) => {
+      if (!store.activeTour) {
         return;
       }
 
       runInAction(() => {
-        const content =
-          comment.body instanceof vscode.MarkdownString
-            ? comment.body.value
-            : comment.body;
-
         const tourStep = store.activeTour!.tour!.steps[store.activeTour!.step];
-        tourStep.description = content;
+        tourStep.description = description;
 
         const selection = getStepSelection();
         if (selection) {
@@ -582,20 +561,7 @@ export function registerRecorderCommands() {
     return propertyValue;
   }
 
-  function moveStep(
-    movement: number,
-    node: CodeTourStepNode | CodeTourComment
-  ) {
-    let tour: CodeTour, stepNumber: number;
-
-    if (node instanceof CodeTourComment) {
-      tour = store.activeTour!.tour;
-      stepNumber = store.activeTour!.step;
-    } else {
-      tour = node.tour;
-      stepNumber = node.stepNumber;
-    }
-
+  function moveStep(movement: number, { tour, stepNumber }: CodeTourStepNode) {
     runInAction(async () => {
       const step = tour.steps[stepNumber];
       tour.steps.splice(stepNumber, 1);
@@ -694,7 +660,7 @@ export function registerRecorderCommands() {
 
   vscode.commands.registerCommand(
     `${EXTENSION_NAME}.changeTourStepLine`,
-    async (comment: CodeTourComment) => {
+    async () => {
       const step = store.activeTour!.tour.steps[store.activeTour!.step];
       const response = await vscode.window.showInputBox({
         prompt: `Enter the new line # for this tour step (Leave blank to use the selection/document end)`,
@@ -760,6 +726,7 @@ export function registerRecorderCommands() {
         const tourIds = (additionalNodes || [node]).map(node => node.tour.id);
 
         if (store.activeTour && tourIds.includes(store.activeTour.tour.id)) {
+          discardDraft();
           await endCurrentCodeTour();
         }
 
@@ -774,31 +741,23 @@ export function registerRecorderCommands() {
   vscode.commands.registerCommand(
     `${EXTENSION_NAME}.deleteTourStep`,
     async (
-      node: CodeTourStepNode | CodeTourComment,
-      additionalNodes: CodeTourStepNode[]
+      node: CodeTourStepNode,
+      additionalNodes?: CodeTourStepNode[]
     ) => {
-      let tour: CodeTour, steps: number[];
       let messageSuffix = "selected step";
       let buttonSuffix = "Step";
 
-      if (node instanceof CodeTourStepNode) {
-        tour = node.tour;
+      const tour = node.tour;
 
-        // The tree's selection can also include tours, and steps from
-        // other tours, neither of which should be deleted by this command.
-        steps = (additionalNodes || [node])
-          .filter(n => n instanceof CodeTourStepNode && n.tour.id === tour.id)
-          .map(n => n.stepNumber);
+      // The tree's selection can also include tours, and steps from
+      // other tours, neither of which should be deleted by this command.
+      const steps = (additionalNodes || [node])
+        .filter(n => n instanceof CodeTourStepNode && n.tour.id === tour.id)
+        .map(n => n.stepNumber);
 
-        if (steps.length > 1) {
-          buttonSuffix = `${steps.length} Steps`;
-          messageSuffix = `${steps.length} selected steps`;
-        }
-      } else {
-        tour = store.activeTour!.tour;
-        steps = [store.activeTour!.step];
-
-        node.parent.dispose();
+      if (steps.length > 1) {
+        buttonSuffix = `${steps.length} Steps`;
+        messageSuffix = `${steps.length} selected steps`;
       }
 
       if (

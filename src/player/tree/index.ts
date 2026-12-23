@@ -129,7 +129,7 @@ class CodeTourTreeProvider implements TreeDataProvider<TreeItem>, Disposable {
 
 export function registerTreeProvider(extensionPath: string) {
   const treeDataProvider = new CodeTourTreeProvider(extensionPath);
-  const treeView = window.createTreeView(`${EXTENSION_NAME}.tours`, {
+  const treeView = window.createTreeView(`${EXTENSION_NAME}.tree`, {
     showCollapseAll: true,
     treeDataProvider,
     canSelectMany: true

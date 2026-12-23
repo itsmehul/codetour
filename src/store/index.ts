@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 import { observable } from "mobx";
-import { CommentThread, Uri } from "vscode";
+import { Uri } from "vscode";
 
 export interface CodeTourStepPosition {
   line: number;
@@ -51,10 +51,6 @@ export interface CodeTour {
 export interface ActiveTour {
   tour: CodeTour;
   step: number;
-
-  // When recording, a tour can be active, without
-  // having created an actual comment yet.
-  thread: CommentThread | null | undefined;
 
   // In order to resolve relative file
   // paths, we need to know the workspace root
