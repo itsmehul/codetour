@@ -8,15 +8,16 @@ on:
 jobs:
   Release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Trusted Publishing to the VS Marketplace
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
       - name: Install Node.js
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v4
         with:
-          node-version: 14.x
-      - run: npm install
+          node-version: 22.x
+      - run: npm ci
       - name: Publish to VS Marketplace
-        run: npx vsce publish
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npm run deploy

@@ -2,7 +2,9 @@
 
 Code Tour 2 is a Visual Studio Code extension for recording and playing back guided walkthroughs of your codebase. A tour is a series of steps, each tied to a directory, a file, or a line, with a description of that code. Steps support full markdown and embedded YouTube videos, and tours play back in the **Code Tour 2** panel so you can follow along while you read and edit code.
 
-<img width="800" src="images/gifs/play-tour.gif" alt="Stepping through a tour in the Code Tour 2 panel while the editor follows along" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/play-tour.gif" alt="Stepping through a tour in the Code Tour 2 panel while the editor follows along" />
+
+Code Tour 2 is an independent fork of Microsoft's open source [CodeTour](https://github.com/microsoft/codetour) extension. It isn't affiliated with or endorsed by Microsoft. Existing `.tour` files work without changes.
 
 Tours can be checked into a repo to share with your team, or [exported](#exporting-tours) to a tour file that anyone can replay without cloning the code. They're useful for onboarding to a new project or feature area, walking through a bug report, or explaining a code review.
 
@@ -23,9 +25,9 @@ Install the [Code Tour 2 extension](https://marketplace.visualstudio.com/items?i
 
 To record a tour, click the `+` button in the **Code Tour 2** panel, or run the `CodeTour: Record Tour` command. Open files, click the `+` on the comment bar for the line you want to annotate, and write the step description in the panel. Add as many steps as you want, then click the stop button (the red square) when you are done. You can also create [directory steps](#directory-steps), [selection steps](#text-selection), or [content steps](#content-steps).
 
-<img width="800" src="images/gifs/record-tour.gif" alt="Recording a new tour and adding two steps from the editor" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/record-tour.gif" alt="Recording a new tour and adding two steps from the editor" />
 
-<img width="800" src="images/gifs/create-tour-with-chat.gif" alt="Asking Claude in chat to write a tour; the new tour appears in the panel and plays" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/create-tour-with-chat.gif" alt="Asking Claude in chat to write a tour; the new tour appears in the panel and plays" />
 
 While you record, the panel looks the same as it does during playback, except that the current step's description is an editor. Click `Save Step` (or press `Cmd+S` / `Ctrl+S`) to save it, or `Cancel` to discard your changes. Moving to another step saves it automatically. When you are done, click `Finish Editing` on the last step, or the preview button in the panel title bar.
 
@@ -48,7 +50,7 @@ To give a step a friendlier name:
 
 By default, a step is tied to the line you clicked `+` on. To call out a span of code, highlight it before you add the step. The selection is saved with the step.
 
-<img width="800" src="images/gifs/selection-step.gif" alt="Selecting a block of code and adding it as a tour step" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/selection-step.gif" alt="Selecting a block of code and adding it as a tour step" />
 
 To change a selection later, edit the step, reset the selection, and save. You can also highlight code, right-click the editor, and select `Add CodeTour Step`.
 
@@ -59,7 +61,7 @@ New steps are appended to the end of the tour. To move a step:
 - While recording, click the `...` menu below the step description and select `Move Up` or `Move Down`
 - Hover over the step in the **Tours** tree and click the up or down arrow
 
-<img width="800" src="images/gifs/edit-steps.gif" alt="Moving a step up and renaming it from the step menu" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/edit-steps.gif" alt="Moving a step up and renaming it from the step menu" />
 
 To insert a step in the middle of a tour, go to the step you want to follow, then create the new step.
 
@@ -151,7 +153,7 @@ The snippet is formatted after insert, so you do not need to pad it with extra w
 
 A line that starts with `>>` and a command, for example `>> npm run compile`, renders as a shell block with a **Run** button. Clicking **Run** opens an integrated terminal named `CodeTour` and runs the command.
 
-<img width="800" src="images/gifs/step-markdown.gif" alt="Writing a step with a tip and a shell command, then running the command" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/step-markdown.gif" alt="Writing a step with a tip and a shell command, then running the command" />
 
 #### Command Links
 
@@ -204,7 +206,7 @@ You'll be asked for a title. The player then opens a virtual document so you can
 
 While recording, right-click a directory in the **Explorer** and select `Add CodeTour Step`. Playback focuses that directory in **Explorer** and shows the description in a virtual Code Tour 2 document.
 
-<img width="800" src="images/gifs/directory-step.gif" alt="Adding a folder as a tour step from the Explorer" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/directory-step.gif" alt="Adding a folder as a tour step from the Explorer" />
 
 ### Tour Files
 
@@ -263,7 +265,7 @@ If a tour was [exported](#exporting-tours) and hosted at a public URL, run `Code
 
 Lines that belong to a tour show a gutter icon. Hover the line and click `Start Tour` to open that tour at the matching step.
 
-<img width="800" src="images/gifs/tour-markers.gif" alt="Starting a tour from a gutter marker, then hiding and showing the markers" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/tour-markers.gif" alt="Starting a tour from a gutter marker, then hiding and showing the markers" />
 
 To hide markers:
 

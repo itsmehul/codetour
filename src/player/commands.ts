@@ -16,7 +16,7 @@ import {
   startCodeTour
 } from "../store/actions";
 import { progress } from "../store/storage";
-import { readUriContents } from "../utils";
+import { getTourRoot, readUriContents } from "../utils";
 import { CodeTourNode } from "./tree/nodes";
 
 let terminal: vscode.Terminal | null;
@@ -43,7 +43,7 @@ export function registerPlayerCommands() {
         startCodeTour(
           tour,
           stepNumber && --stepNumber,
-          store.activeTour?.workspaceRoot,
+          getTourRoot(tour, store.activeTour?.workspaceRoot),
           undefined,
           undefined,
           store.activeTour?.tours

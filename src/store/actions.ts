@@ -14,6 +14,7 @@ import { EXTENSION_NAME, FS_SCHEME, FS_SCHEME_CONTENT } from "../constants";
 import { startPlayer, stopPlayer } from "../player";
 import {
   getStepFileUri,
+  getTourRoot,
   getWorkspaceKey,
   getWorkspaceUri,
   readUriContents
@@ -87,7 +88,14 @@ export async function selectTour(
   }));
 
   if (items.length === 1) {
-    startCodeTour(items[0].tour, step, workspaceRoot, false, true, tours);
+    startCodeTour(
+      items[0].tour,
+      step,
+      getTourRoot(items[0].tour, workspaceRoot),
+      false,
+      true,
+      tours
+    );
     return true;
   }
 
@@ -96,7 +104,14 @@ export async function selectTour(
   });
 
   if (response) {
-    startCodeTour(response.tour, 0, workspaceRoot, false, true, tours);
+    startCodeTour(
+      response.tour,
+      0,
+      getTourRoot(response.tour, workspaceRoot),
+      false,
+      true,
+      tours
+    );
     return true;
   }
 
@@ -212,7 +227,14 @@ export async function startDefaultTour(
     tours.find(tour => tour.title.match(/^#?1\s+-/));
 
   if (primaryTour) {
-    startCodeTour(primaryTour, step, workspaceRoot, false, undefined, tours);
+    startCodeTour(
+      primaryTour,
+      step,
+      getTourRoot(primaryTour, workspaceRoot),
+      false,
+      undefined,
+      tours
+    );
     return true;
   } else {
     return selectTour(tours, workspaceRoot, step);

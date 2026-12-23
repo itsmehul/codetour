@@ -4,11 +4,13 @@ node_modules/**
 src/**
 .gitignore
 .space
-package.lock.json
+package-lock.json
+pnpm-lock.yaml
 tsconfig.json
 webpack.config.js
 **/*.vsix
 .git/**
 .github/**
 **/*.svg
+!images/activity.svg
 images/gifs/**

@@ -19,7 +19,7 @@ import {
   workspace
 } from "vscode";
 import { EXTENSION_NAME, initializeIcons } from "../constants";
-import { CodeTour, store } from "../store";
+import { CodeTour, CodeTourStep, store } from "../store";
 import { initializeStorage } from "../store/storage";
 import {
   getActiveStepMarker,
@@ -213,26 +213,15 @@ function getNextTour(): CodeTour | undefined {
   }
 }
 
-async function renderCurrentStep() {
-  const currentTour = store.activeTour!.tour;
-  const currentStep = store.activeTour!.step;
-
-  const step = currentTour!.steps[currentStep];
-  if (!step) {
-    clearStepHighlight();
-    stepLocation = null;
-    disposeWebviewPlayer();
-    return;
-  }
-
-  // Rendering is asynchronous, so the tour could end or move to another step
-  // before it finishes. Rendering anyway would bring back a stale step.
-  const isCurrent = () =>
-    store.activeTour?.tour === currentTour &&
-    store.activeTour.step === currentStep;
-
-  const workspaceRoot = store.activeTour?.workspaceRoot;
-  const uri = await getStepFileUri(step, workspaceRoot, currentTour.ref);
+// Opens the step's file and highlights its line. Returns false if
+// the tour ended or moved to another step in the meantime.
+async function showStepDocument(
+  step: CodeTourStep,
+  tour: CodeTour,
+  workspaceRoot: Uri | undefined,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  const uri = await getStepFileUri(step, workspaceRoot, tour.ref);
 
   let line = step.line
     ? step.line - 1
@@ -259,14 +248,10 @@ async function renderCurrentStep() {
   }
 
   if (!isCurrent()) {
-    return;
+    return false;
   }
 
   const range = new Range(line!, 0, line!, 0);
-  const isFinalStep = currentStep === currentTour.steps.length - 1;
-
-  const previousTour = currentStep === 0 ? getPreviousTour() : undefined;
-  const nextTour = isFinalStep ? getNextTour() : undefined;
 
   let selection: Selection;
   if (step.selection) {
@@ -285,7 +270,7 @@ async function renderCurrentStep() {
 
   const editor = await showDocument(uri, range, selection);
   if (!isCurrent()) {
-    return;
+    return false;
   }
 
   stepLocation = { uri, range, selection };
@@ -301,6 +286,56 @@ async function renderCurrentStep() {
   editor.setDecorations(stepHighlight, [
     step.selection ? new Range(selection.start, selection.end) : range
   ]);
+
+  return true;
+}
+
+async function renderCurrentStep() {
+  const currentTour = store.activeTour!.tour;
+  const currentStep = store.activeTour!.step;
+
+  const step = currentTour!.steps[currentStep];
+  if (!step) {
+    clearStepHighlight();
+    stepLocation = null;
+    disposeWebviewPlayer();
+    return;
+  }
+
+  // Rendering is asynchronous, so the tour could end or move to another step
+  // before it finishes. Rendering anyway would bring back a stale step.
+  const isCurrent = () =>
+    store.activeTour?.tour === currentTour &&
+    store.activeTour.step === currentStep;
+
+  const workspaceRoot = store.activeTour?.workspaceRoot;
+  const isFinalStep = currentStep === currentTour.steps.length - 1;
+  const previousTour = currentStep === 0 ? getPreviousTour() : undefined;
+  const nextTour = isFinalStep ? getNextTour() : undefined;
+
+  try {
+    if (!(await showStepDocument(step, currentTour, workspaceRoot, isCurrent))) {
+      return;
+    }
+  } catch (error) {
+    if (!isCurrent()) {
+      return;
+    }
+
+    // The file could have been moved or deleted since the tour was recorded.
+    // Still display the step, so that the tour doesn't appear to be stuck.
+    console.error(error);
+    clearStepHighlight();
+    stepLocation = null;
+    const name = step.file || step.uri || "The file for this step";
+    renderWebviewStep(
+      currentTour,
+      currentStep,
+      { previousTour, nextTour },
+      `${name} couldn't be opened. It might have been moved, renamed, or deleted.`
+    );
+    return;
+  }
 
   renderWebviewStep(currentTour, currentStep, { previousTour, nextTour });
 

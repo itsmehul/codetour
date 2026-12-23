@@ -18,7 +18,12 @@ import { EXTENSION_NAME } from "../constants";
 import { saveTour } from "../recorder/commands";
 import { CodeTour, CodeTourStep, store } from "../store";
 import { progress } from "../store/storage";
-import { getStepLabel, getTourTitle, getWorkspaceUri } from "../utils";
+import {
+  getStepLabel,
+  getTourRoot,
+  getTourTitle,
+  getWorkspaceUri
+} from "../utils";
 import { icon } from "./icons";
 import { escapeHtml, MarkdownHost, renderMarkdown } from "./markdown";
 import { CodeTourNode, CodeTourStepNode } from "./tree/nodes";
@@ -49,6 +54,7 @@ interface TourSection {
 interface TourNoteState {
   tours: TourSection[];
   navigation?: StepNavigationInfo;
+  notice?: string;
   isRecording: boolean;
 
   // The markdown to edit, when the current step is being edited.
@@ -73,6 +79,9 @@ let renderRequest: {
   tour: CodeTour;
   stepIndex: number;
   navigation: StepNavigationInfo;
+
+  // Explains why the step's file isn't displayed
+  notice?: string;
 } | null = null;
 let draft: StepDraft | null = null;
 
@@ -494,6 +503,21 @@ function bindWebview(webview: Webview) {
           );
         }
         break;
+      case "startTourStep": {
+        // Titles can be repeated across workspace
+        // folders, so the list identifies tours by ID.
+        const tour = findTour(message.tourId);
+        if (tour) {
+          commands.executeCommand(
+            `${EXTENSION_NAME}.startTour`,
+            tour,
+            message.stepNumber,
+            getTourRoot(tour, store.activeTour?.workspaceRoot),
+            store.activeTour?.tours
+          );
+        }
+        break;
+      }
       case "draft":
         updateDraft(message.tourId, message.stepIndex, message.text);
         break;
@@ -534,6 +558,11 @@ function bindWebview(webview: Webview) {
         );
         break;
       case "insertCode":
+        if (renderRequest?.notice) {
+          // The active editor isn't the step's file
+          window.showWarningMessage(renderRequest.notice);
+          break;
+        }
         commands.executeCommand(
           `${EXTENSION_NAME}.insertCodeSnippet`,
           encodeURIComponent(message.code)
@@ -579,6 +608,7 @@ function paintStep(view: WebviewView) {
   const state: TourNoteState = {
     tours: buildTourSections(activeTour, stepIndex, webview),
     navigation: renderRequest?.navigation,
+    notice: renderRequest?.notice,
     isRecording: store.isRecording,
     editorText:
       store.isRecording && store.isEditing && step
@@ -594,9 +624,10 @@ function paintStep(view: WebviewView) {
 export function renderWebviewStep(
   tour: CodeTour,
   stepIndex: number,
-  navigation: StepNavigationInfo
+  navigation: StepNavigationInfo,
+  notice?: string
 ) {
-  renderRequest = { tour, stepIndex, navigation };
+  renderRequest = { tour, stepIndex, navigation, notice };
   revealStepView();
 }
 
@@ -730,7 +761,7 @@ function wizardNav(
 function stepAttrs(tour: TourSection, index: number): string {
   return tour.active
     ? `data-action="openStep" data-step="${index}"`
-    : `data-action="startTour" data-tour="${escapeHtml(tour.title)}" data-step="${index + 1}"`;
+    : `data-action="startTourStep" data-tour-id="${escapeHtml(tour.id)}" data-step="${index}"`;
 }
 
 // Displays the current step while its tour is being recorded, which only
@@ -785,7 +816,10 @@ function getHtml(state: TourNoteState, cspSource: string): string {
     const section = state.isRecording
       ? recordedStep(activeTour, activeStep, description, state.editorText)
       : `<section class="step-block is-active" ${stepAttrs(activeTour, activeStep.index)}><div class="step-title">${escapeHtml(activeStep.title)}</div>${description}</section>`;
-    reading = `<div class="reading-body"><div class="steps">${section}</div></div>${nav}`;
+    const notice = state.notice
+      ? `<div class="callout callout-warning notice" role="status">${escapeHtml(state.notice)}</div>`
+      : "";
+    reading = `<div class="reading-body">${notice}<div class="steps">${section}</div></div>${nav}`;
   } else if (activeTour && state.isRecording) {
     reading = `<div class="reading-body"><p class="empty">Open a file and click the + next to a line of code to add a step, or add one that isn't tied to a file.</p><div class="step-tools"><button type="button" class="button" data-action="addStep">Add Tour Step</button></div></div>`;
   } else {
@@ -1282,6 +1316,7 @@ function getHtml(state: TourNoteState, cspSource: string): string {
     text-transform: capitalize;
     margin-bottom: 4px;
   }
+  .notice { padding-bottom: 10px; }
   .callout-warning { border-left-color: var(--vscode-editorWarning-foreground, var(--quote)); }
   .callout-tip, .callout-success { border-left-color: var(--vscode-testing-iconPassed, var(--quote)); }
   .figure { display: block; margin: 1.2em 0; }
@@ -1316,7 +1351,7 @@ function getHtml(state: TourNoteState, cspSource: string): string {
       const payload = { type: action };
       if (action === "saveStep") payload.text = editor.value;
       if (action === "editStep") updateState({ editor: { key: stepKey } });
-      if (action === "goToStep" || action === "openStep") payload.stepNumber = Number(target.getAttribute("data-step"));
+      if (action === "goToStep" || action === "openStep" || action === "startTourStep") payload.stepNumber = Number(target.getAttribute("data-step"));
       if (action === "previousTour") payload.tourTitle = target.getAttribute("data-tour");
       if (action === "finish") payload.nextTourTitle = target.getAttribute("data-tour") || undefined;
       if (action === "startTour") {
@@ -1324,7 +1359,7 @@ function getHtml(state: TourNoteState, cspSource: string): string {
         const step = target.getAttribute("data-step");
         if (step) payload.stepNumber = Number(step);
       }
-      if (action === "tourActions") payload.tourId = target.getAttribute("data-tour-id");
+      if (action === "tourActions" || action === "startTourStep") payload.tourId = target.getAttribute("data-tour-id");
       if (action === "openFile") payload.uri = target.getAttribute("data-uri");
       if (action === "executeCommand") {
         payload.command = target.getAttribute("data-command");

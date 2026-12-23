@@ -120,6 +120,13 @@ export function getWorkspaceUri(tour: CodeTour): Uri | undefined {
   );
 }
 
+// Tours can come from any folder in a multi-root workspace, so prefer the
+// folder that contains the tour, and only use the fallback (e.g. the root of
+// the active tour) for tours which are stored outside of the workspace.
+export function getTourRoot(tour: CodeTour, fallback?: Uri): Uri | undefined {
+  return workspace.getWorkspaceFolder(Uri.parse(tour.id))?.uri || fallback;
+}
+
 function getTourNumber(tour: CodeTour): number | undefined {
   const match = tour.title.match(/^#?(\d+)\s+-/);
   if (match) {

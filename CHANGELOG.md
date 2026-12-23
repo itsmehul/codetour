@@ -4,6 +4,25 @@
 - Automatically set the "pattern" record mode when you create a new tour, and select `None` for the git ref
 - Added support for opening a `*.tour` file in the VS Code notebook editor (Insiders only)
 
+## v0.0.63 (12/23/2026)
+
+- Fixed steps being skipped when their file was moved or deleted. The step is now displayed, along with a note that its file couldn't be opened
+- Fixed tours failing to open their files in multi-root workspaces, when switching between tours that are stored in different folders
+- Fixed the panel's missing icon
+- Fixed the link examples in the Marketplace readme
+- Updated `axios` to address known security advisories
+
+## v0.0.62 (12/23/2026)
+
+The first releases of Code Tour 2 (v0.0.60 - v0.0.62), which is a fork of [CodeTour](https://github.com/microsoft/codetour).
+
+- Tours are now played in the **Code Tour 2** panel, as opposed to editor comments
+- Step descriptions are now written in the panel while recording, with support for saving, canceling, and keeping unsaved edits when switching steps
+- Added menus to the panel for managing tours and steps, and hid the **Tours** tree by default
+- Added support for embedding YouTube videos in steps
+- Added support for callouts, and buttons to copy, insert, and run code
+- Fixed deleting multiple steps at once
+
 ## v0.0.59 (03/24/2023)
 
 - A tour step can now run multiple commands

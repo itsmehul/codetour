@@ -1,11 +1,11 @@
 {
   "name": "code-tour-2",
   "displayName": "Code Tour 2",
-  "description": "Record and play back guided walkthroughs of your codebase in VS Code. Tour steps support markdown and embedded YouTube videos, and playback runs in a sidebar panel.",
+  "description": "Record and play back guided walkthroughs of your codebase in VS Code. Tour steps support markdown and embedded YouTube videos, and playback runs in a panel next to your code.",
   "publisher": "mehulgawde",
-  "version": "0.0.62",
+  "version": "0.0.63",
   "author": {
-    "name": "Microsoft Corporation"
+    "name": "Mehul Gawde"
   },
   "repository": {
     "type": "git",
@@ -21,9 +21,16 @@
     "vscode": "^1.60.0"
   },
   "categories": [
+    "Education",
+    "Visualization",
     "Other"
   ],
   "keywords": [
+    "codetour",
+    "code tour",
+    "walkthrough",
+    "onboarding",
+    "documentation",
     "Collaboration",
     "Sharing"
   ],
@@ -569,7 +576,7 @@
     "viewsWelcome": [
       {
         "view": "codetour.tree",
-        "contents": "In order to create a guided walkthrough, you can begin recording a tour for the currently opened workspace ([Learn More](https://github.com/vsls-contrib/codetour#recording-tours)).\n\n[Record Tour](command:codetour.recordTour)\n\nYou can also open tours that were shared with you by others ([Learn More](https://github.com/vsls-contrib/codetour#opening-tours)).\n\n[Open Tour File](command:codetour.openTourFile)\n\n[Open Tour URL](command:codetour.openTourUrl)"
+        "contents": "In order to create a guided walkthrough, you can begin recording a tour for the currently opened workspace ([Learn More](https://github.com/itsmehul/codetour#recording-tours)).\n\n[Record Tour](command:codetour.recordTour)\n\nYou can also open tours that were shared with you by others ([Learn More](https://github.com/itsmehul/codetour#opening-tours)).\n\n[Open Tour File](command:codetour.openTourFile)\n\n[Open Tour URL](command:codetour.openTourUrl)"
       }
     ],
     "jsonValidation": [
@@ -626,7 +633,7 @@
   },
   "dependencies": {
     "@types/jexl": "^2.2.0",
-    "axios": "^0.21.4",
+    "axios": "^1.23.0",
     "jexl": "^2.3.0",
     "markdown-it": "^14.3.4",
     "mobx": "^5.14.2",
@@ -640,7 +647,7 @@
     "@types/node": "^18.14.0",
     "@types/throttle-debounce": "^5.0.0",
     "@types/vscode": "^1.60",
-    "@vscode/vsce": "^2.17.0",
+    "@vscode/vsce": "^4.1.1",
     "debug": "^4.3.4",
     "eslint": "^8.34.0",
     "ts-loader": "^9.4.2",
@@ -653,7 +660,8 @@
     "build": "webpack --mode production",
     "vscode:prepublish": "npm run build",
     "watch": "webpack --mode development --watch",
-    "package": "vsce package"
+    "package": "vsce package --no-rewrite-relative-links",
+    "deploy": "npm run package -- --out code-tour-2.vsix && vsce publish --oidc --packagePath code-tour-2.vsix"
   },
   "prettier": {
     "arrowParens": "avoid",
