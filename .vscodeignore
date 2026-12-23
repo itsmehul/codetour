@@ -2,6 +2,7 @@
 .vscode/**
 node_modules/**
 src/**
+build/**
 .gitignore
 .space
 package-lock.json

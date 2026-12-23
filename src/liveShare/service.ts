@@ -2,13 +2,13 @@
 // Licensed under the MIT License.
 
 import { Uri } from "vscode";
-import { LiveShare, Role, SharedService, SharedServiceProxy } from "vsls";
 import {
   endCurrentCodeTour,
   onDidEndTour,
   onDidStartTour,
   startCodeTour
 } from "../store/actions";
+import { LiveShare, Role, SharedService, SharedServiceProxy } from "./api";
 
 interface Message {
   data?: any;
