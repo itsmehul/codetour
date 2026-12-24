@@ -21,3 +21,7 @@ jobs:
       - run: npm ci
       - name: Publish to VS Marketplace
         run: npm run deploy
+      - name: Publish to Open VSX
+        run: npm run deploy:openvsx # Publishes the vsix packaged by the previous step
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
