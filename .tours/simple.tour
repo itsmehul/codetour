@@ -5,7 +5,7 @@
   "steps": [
     {
       "title": "Welcome",
-      "description": "### Welcome\n\nThis is a short tour of Code Tour 2. Each step opens a file and explains one piece of how the extension starts.\n\nUse the next and previous controls on the comment to move through the steps."
+      "description": "### Welcome\n\nThis is a short tour of RepoTour. Each step opens a file and explains one piece of how the extension starts.\n\nUse the next and previous controls on the comment to move through the steps."
     },
     {
       "file": "package.json",
@@ -23,7 +23,7 @@
       "file": "src/store/provider.ts",
       "line": 43,
       "title": "Finding tours",
-      "description": "### Finding tours\n\n`discoverTours` scans each workspace folder for `.tour` files, including this one in `.tours/`. Those files are what the Code Tour 2 view lists."
+      "description": "### Finding tours\n\n`discoverTours` scans each workspace folder for `.tour` files, including this one in `.tours/`. Those files are what the RepoTour view lists."
     }
   ]
 }

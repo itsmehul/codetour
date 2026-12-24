@@ -4,7 +4,7 @@
 import { getLiveShareApi, LiveShare, Role } from "./api";
 
 export async function registerLiveShareModule() {
-  const vslsApi = await getLiveShareApi(`mehulgawde.code-tour-2`);
+  const vslsApi = await getLiveShareApi(`mehulgawde.repotour`);
   if (!vslsApi) return;
 
   vslsApi.onDidChangeSession(e => {

@@ -1,10 +1,10 @@
-# Code Tour 2 🗺️
+# RepoTour 🗺️
 
-Code Tour 2 is a Visual Studio Code extension for recording and playing back guided walkthroughs of your codebase. A tour is a series of steps, each tied to a directory, a file, or a line, with a description of that code. Steps support full markdown and embedded YouTube videos, and tours play back in the **Code Tour 2** panel so you can follow along while you read and edit code.
+RepoTour is a Visual Studio Code extension for recording and playing back guided walkthroughs of your codebase. A tour is a series of steps, each tied to a directory, a file, or a line, with a description of that code. Steps support full markdown and embedded YouTube videos, and tours play back in the **RepoTour** panel so you can follow along while you read and edit code.
 
-<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/play-tour.gif" alt="Stepping through a tour in the Code Tour 2 panel while the editor follows along" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/play-tour.gif" alt="Stepping through a tour in the RepoTour panel while the editor follows along" />
 
-Code Tour 2 is an independent fork of Microsoft's open source [CodeTour](https://github.com/microsoft/codetour) extension. It isn't affiliated with or endorsed by Microsoft. Existing `.tour` files work without changes.
+RepoTour is an independent fork of Microsoft's open source [CodeTour](https://github.com/microsoft/codetour) extension. It isn't affiliated with or endorsed by Microsoft. Existing `.tour` files work without changes.
 
 Tours can be checked into a repo to share with your team, or [exported](#exporting-tours) to a tour file that anyone can replay without cloning the code. They're useful for onboarding to a new project or feature area, walking through a bug report, or explaining a code review.
 
@@ -12,7 +12,7 @@ This repository includes two sample tours in `.tours/`: `simple.tour` and `intro
 
 ## Getting Started
 
-Install the [Code Tour 2 extension](https://marketplace.visualstudio.com/items?itemName=mehulgawde.code-tour-2), then follow one of these guides:
+Install the [RepoTour extension](https://marketplace.visualstudio.com/items?itemName=mehulgawde.repotour), then follow one of these guides:
 
 - [Recording Tours](#recording-tours)
 - [Exporting Tours](#exporting-tours)
@@ -23,7 +23,7 @@ Install the [Code Tour 2 extension](https://marketplace.visualstudio.com/items?i
 
 ## Recording Tours
 
-To record a tour, click the `+` button in the **Code Tour 2** panel, or run the `CodeTour: Record Tour` command. Open files, click the `+` on the comment bar for the line you want to annotate, and write the step description in the panel. Add as many steps as you want, then click the stop button (the red square) when you are done. You can also create [directory steps](#directory-steps), [selection steps](#text-selection), or [content steps](#content-steps).
+To record a tour, click the `+` button in the **RepoTour** panel, or run the `CodeTour: Record Tour` command. Open files, click the `+` on the comment bar for the line you want to annotate, and write the step description in the panel. Add as many steps as you want, then click the stop button (the red square) when you are done. You can also create [directory steps](#directory-steps), [selection steps](#text-selection), or [content steps](#content-steps).
 
 <img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/record-tour.gif" alt="Recording a new tour and adding two steps from the editor" />
 
@@ -76,7 +76,7 @@ The **Tours** tree supports multi-select. `Cmd+click` (macOS) or `Ctrl+click` (W
 
 ### Editing a tour
 
-Right-click a tour in the **Tours** tree and select `Edit Tour`, or run `CodeTour: Edit Tour` while a tour is open. You can also open the `...` menu on a tour in the **Code Tour 2** panel and choose `Edit Tour`.
+Right-click a tour in the **Tours** tree and select `Edit Tour`, or run `CodeTour: Edit Tour` while a tour is open. You can also open the `...` menu on a tour in the **RepoTour** panel and choose `Edit Tour`.
 
 Right-click a tour in the **Tours** tree to change its title, description, or git ref (`Change Title`, `Change Description`, `Change Git Ref`), or to delete it (`Delete Tour`). The same actions are available from the tour's `...` menu in the panel.
 
@@ -108,7 +108,7 @@ Set `when` to `"isLinux"` to show a tour only for Linux users. Tours without `wh
 
 ### Tour Markdown
 
-Step descriptions support markdown: images, links, headings, and code fences. Code Tour 2 also understands the features below.
+Step descriptions support markdown: images, links, headings, and code fences. RepoTour also understands the features below.
 
 #### File References
 
@@ -204,7 +204,7 @@ You'll be asked for a title. The player then opens a virtual document so you can
 
 ### Directory Steps
 
-While recording, right-click a directory in the **Explorer** and select `Add CodeTour Step`. Playback focuses that directory in **Explorer** and shows the description in a virtual Code Tour 2 document.
+While recording, right-click a directory in the **Explorer** and select `Add CodeTour Step`. Playback focuses that directory in **Explorer** and shows the description in a virtual RepoTour document.
 
 <img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/directory-step.gif" alt="Adding a folder as a tour step from the Explorer" />
 
@@ -250,14 +250,14 @@ Open a codebase that has one or more tours. The first time you open that workspa
 
 You can also start a tour by:
 
-1. Opening the **Code Tour 2** panel and selecting a tour or a step
+1. Opening the **RepoTour** panel and selecting a tour or a step
 2. Running `CodeTour: Start Tour` and picking a tour
 
 If the workspace has a single tour, `CodeTour: Start Tour` starts it immediately.
 
 ### Opening Tours
 
-To play a tour file someone sent you, run `CodeTour: Open Tour File...`, or click the folder icon in the **Code Tour 2** panel title bar.
+To play a tour file someone sent you, run `CodeTour: Open Tour File...`, or click the folder icon in the **RepoTour** panel title bar.
 
 If a tour was [exported](#exporting-tours) and hosted at a public URL, run `CodeTour: Open Tour URL...`.
 
@@ -270,12 +270,12 @@ Lines that belong to a tour show a gutter icon. Hover the line and click `Start 
 To hide markers:
 
 - Run `CodeTour: Hide Tour Markers`
-- Click the eye icon in the **Code Tour 2** panel title bar
+- Click the eye icon in the **RepoTour** panel title bar
 - Set `codetour.showMarkers` to `false`
 
 ## Navigating Tours
 
-Once a tour starts, the **Code Tour 2** panel shows the tour list on the left and the current step on the right. Use **Previous** and **Next** to move through the tour, or click a step in the list. On the last step, **Finish Tour** ends the tour, or **Next Tour** starts the following tour when one is linked.
+Once a tour starts, the **RepoTour** panel shows the tour list on the left and the current step on the right. Use **Previous** and **Next** to move through the tour, or click a step in the list. On the last step, **Finish Tour** ends the tour, or **Next Tour** starts the following tour when one is linked.
 
 Keyboard shortcuts:
 
@@ -302,7 +302,7 @@ Tour files live in the repo, so review them in pull requests the same way you re
 
 ### Panel
 
-The **Code Tour 2** panel appears when a workspace is open. During playback it lists tours and steps, and shows the current step's markdown, videos, and navigation. During recording it keeps the same layout, and lets you add, reorder, and edit steps.
+The **RepoTour** panel appears when a workspace is open. During playback it lists tours and steps, and shows the current step's markdown, videos, and navigation. During recording it keeps the same layout, and lets you add, reorder, and edit steps.
 
 The panel title bar includes record, open tour file, show/hide markers, edit, and end tour.
 
@@ -360,7 +360,7 @@ Subscribe to tour events with:
 
 ```javascript
 const codeTourExtension = vscode.extensions.getExtension(
-  "mehulgawde.code-tour-2"
+  "mehulgawde.repotour"
 );
 if (codeTourExtension) {
   const codeTourApi = codeTourExtension.exports;

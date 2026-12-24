@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Renamed the extension to RepoTour. It's now published as `mehulgawde.repotour`, so the `Code Tour 2` listing (`mehulgawde.code-tour-2`) won't receive future updates
 - Added a `ThirdPartyNotices.txt` file, with the licenses of the bundled dependencies
 - Removed the bundled `vsls` package, and replaced it with a direct call to the Live Share extension
 

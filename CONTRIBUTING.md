@@ -4,7 +4,7 @@ This project welcomes contributions and suggestions.
 
 ## Getting Started
 
-Hey 👋 Thanks for wanting to contribute to `Code Tour 2`! Getting started is simple:
+Hey 👋 Thanks for wanting to contribute to `RepoTour`! Getting started is simple:
 
 1. Clone the repository
 1. CD into the cloned directory
