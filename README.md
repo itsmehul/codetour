@@ -25,7 +25,7 @@ Install the [RepoTour extension](https://marketplace.visualstudio.com/items?item
 
 To record a tour, click the `+` button in the **RepoTour** panel, or run the `CodeTour: Record Tour` command. Open files, click the `+` on the comment bar for the line you want to annotate, and write the step description in the panel. Add as many steps as you want, then click the stop button (the red square) when you are done. You can also create [directory steps](#directory-steps), [selection steps](#text-selection), or [content steps](#content-steps).
 
-<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/record-tour.gif" alt="Recording a new tour and adding two steps from the editor" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/record-tour.gif" alt="Recording a new tour and adding a step from the editor" />
 
 <img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/create-tour-with-chat.gif" alt="Asking Claude in chat to write a tour; the new tour appears in the panel and plays" />
 
@@ -265,7 +265,7 @@ If a tour was [exported](#exporting-tours) and hosted at a public URL, run `Code
 
 Lines that belong to a tour show a gutter icon. Hover the line and click `Start Tour` to open that tour at the matching step.
 
-<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/tour-markers.gif" alt="Starting a tour from a gutter marker, then hiding and showing the markers" />
+<img width="800" src="https://github.com/itsmehul/codetour/raw/HEAD/images/gifs/tour-markers.gif" alt="Hiding and showing tour markers, then starting a tour from the panel" />
 
 To hide markers:
 
