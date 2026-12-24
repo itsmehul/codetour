@@ -2,12 +2,12 @@
 // Licensed under the MIT License.
 
 import { Uri } from "vscode";
-import * as vsls from "vsls";
 import { EXTENSION_NAME } from "../constants";
 import { store } from "../store";
+import { LiveShare } from "./api";
 import initializeBaseService from "./service";
 
-export async function initializeService(vslsApi: vsls.LiveShare) {
+export async function initializeService(vslsApi: LiveShare) {
   const service = await vslsApi.shareService(EXTENSION_NAME);
   if (!service) return;
 

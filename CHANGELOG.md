@@ -4,6 +4,13 @@
 - Automatically set the "pattern" record mode when you create a new tour, and select `None` for the git ref
 - Added support for opening a `*.tour` file in the VS Code notebook editor (Insiders only)
 
+## v0.0.65 (12/25/2026)
+
+- Fixed the panel showing a stale step, and ignoring clicks, when a tour ended or moved to another step while a step was still rendering
+- Renamed the extension to RepoTour. It's now published as `mehulgawde.repotour`, so the `Code Tour 2` listing (`mehulgawde.code-tour-2`) won't receive future updates
+- Added a `ThirdPartyNotices.txt` file, with the licenses of the bundled dependencies
+- Removed the bundled `vsls` package, and replaced it with a direct call to the Live Share extension
+
 ## v0.0.63 (12/23/2026)
 
 - Fixed steps being skipped when their file was moved or deleted. The step is now displayed, along with a note that its file couldn't be opened

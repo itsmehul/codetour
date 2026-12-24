@@ -1,12 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import * as vsls from "vsls";
 import { EXTENSION_NAME } from "../constants";
 import { startCodeTour } from "../store/actions";
+import { LiveShare } from "./api";
 import initializeBaseService from "./service";
 
-export async function initializeService(vslsApi: vsls.LiveShare) {
+export async function initializeService(vslsApi: LiveShare) {
   const service = await vslsApi.getSharedService(EXTENSION_NAME);
   if (!service) return;
 

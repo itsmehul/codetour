@@ -586,7 +586,7 @@ function bindWebview(webview: Webview) {
 }
 
 function paintStep(view: WebviewView) {
-  view.title = "Code Tour 2";
+  view.title = "RepoTour";
   if (!isDraftVisible()) {
     commitDraft();
   }

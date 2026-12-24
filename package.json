@@ -1,9 +1,9 @@
 {
-  "name": "code-tour-2",
-  "displayName": "Code Tour 2",
+  "name": "repotour",
+  "displayName": "RepoTour",
   "description": "Record and play back guided walkthroughs of your codebase in VS Code. Tour steps support markdown and embedded YouTube videos, and playback runs in a panel next to your code.",
   "publisher": "mehulgawde",
-  "version": "0.0.63",
+  "version": "0.0.65",
   "author": {
     "name": "Mehul Gawde"
   },
@@ -552,7 +552,7 @@
       "panel": [
         {
           "id": "codetour",
-          "title": "Code Tour 2",
+          "title": "RepoTour",
           "icon": "images/activity.svg"
         }
       ]
@@ -561,7 +561,7 @@
       "codetour": [
         {
           "id": "codetour.step",
-          "name": "Code Tour 2",
+          "name": "RepoTour",
           "type": "webview",
           "when": "workspaceFolderCount != 0 || codetour:inTour"
         },
@@ -639,8 +639,7 @@
     "mobx": "^5.14.2",
     "os-browserify": "0.3.0",
     "path-browserify": "1.0.1",
-    "throttle-debounce": "^3.0.1",
-    "vsls": "^1.0.2532"
+    "throttle-debounce": "^3.0.1"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.2.0",
@@ -661,7 +660,7 @@
     "vscode:prepublish": "npm run build",
     "watch": "webpack --mode development --watch",
     "package": "vsce package --no-rewrite-relative-links",
-    "deploy": "npm run package -- --out code-tour-2.vsix && vsce publish --oidc --packagePath code-tour-2.vsix"
+    "deploy": "npm run package -- --out repotour.vsix && vsce publish --oidc --packagePath repotour.vsix"
   },
   "prettier": {
     "arrowParens": "avoid",

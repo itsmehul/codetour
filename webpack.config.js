@@ -1,5 +1,9 @@
 const path = require("path");
 const webpack = require("webpack");
+const ThirdPartyNoticesPlugin = require("./build/third-party-notices");
+
+// Shared by both builds, so that the notices cover everything that we ship
+const thirdPartyNotices = new ThirdPartyNoticesPlugin("ThirdPartyNotices.txt");
 
 const config = {
   entry: "./src/extension.ts",
@@ -32,6 +36,7 @@ const config = {
     ]
   },
   plugins: [
+    thirdPartyNotices,
     new webpack.SourceMapDevToolPlugin({
       test: /\.ts$/,
       noSources: false,

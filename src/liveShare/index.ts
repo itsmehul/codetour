@@ -1,10 +1,10 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import * as vsls from "vsls";
+import { getLiveShareApi, LiveShare, Role } from "./api";
 
 export async function registerLiveShareModule() {
-  const vslsApi = await vsls.getApi(`mehulgawde.code-tour-2`);
+  const vslsApi = await getLiveShareApi(`mehulgawde.repotour`);
   if (!vslsApi) return;
 
   vslsApi.onDidChangeSession(e => {
@@ -18,9 +18,9 @@ export async function registerLiveShareModule() {
   }
 }
 
-async function initializeService(vslsApi: vsls.LiveShare) {
+async function initializeService(vslsApi: LiveShare) {
   let { initializeService } =
-    vslsApi.session.role === vsls.Role.Host
+    vslsApi.session.role === Role.Host
       ? require("./hostService")
       : require("./guestService");
 
